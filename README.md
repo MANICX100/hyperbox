@@ -1,4 +1,4 @@
-# Hyperbox with S/MIME
+# Hyperbox with S/MIME and contacts
 
 [![Release](https://img.shields.io/github/v/release/MANICX100/hyperbox)](https://github.com/MANICX100/hyperbox/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/MANICX100/hyperbox/total)](https://github.com/MANICX100/hyperbox/releases)
@@ -7,7 +7,7 @@
 [![Platforms](https://img.shields.io/badge/desktop-Linux%20%7C%20macOS%20%7C%20Windows-36569c)](#install)
 [![Rust and Qt](https://img.shields.io/badge/Rust%20%2B%20Qt-OpenSSL-306b50)](#build-from-source)
 
-This is [MANICX100’s fork](https://github.com/MANICX100/hyperbox) of [Hyperbox](https://github.com/daedlock/hyperbox), a desktop email client for Gmail, Microsoft accounts, IMAP and JMAP. It adds S/MIME signing and verification. Installers and automatic updates use this fork’s GitHub releases.
+This is [MANICX100’s fork](https://github.com/MANICX100/hyperbox) of [Hyperbox](https://github.com/daedlock/hyperbox), a desktop email client for Gmail, Microsoft accounts, IMAP and JMAP. It adds S/MIME signing and verification, offline address books and optional contact sync. Installers and automatic updates use this fork’s GitHub releases.
 
 ## Sign your mail
 
@@ -33,6 +33,33 @@ Trust follows the OpenSSL trust store. Set `SSL_CERT_FILE` to a trusted PEM bund
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/smime-dark.png">
   <img alt="S/MIME results in the message list and on a verified message" src="docs/images/smime-light.png" width="660">
+</picture>
+
+## Contacts
+
+Open **Settings → Import and export → Contacts** in your normal profile. Choose **Import VCF** to use a UTF-8 vCard file (up to 64 MiB) immediately. No sign-in is needed for local contacts. Select **View contacts** to search, edit or add people. Their addresses are available in the composer.
+
+To sync an import later, stay in that book and choose **Contact sync → Set up**. Each book links to one account. Use **New book** to keep work and personal contacts separate.
+
+| Service | How to connect |
+| --- | --- |
+| Google | Enable the [People API](https://developers.google.com/people/v1/contacts) in your Google Cloud project. Choose the OAuth desktop client JSON or use the configured desktop client. Sign in through your browser and allow contacts access. A Gmail app password cannot authorize this API. |
+| Microsoft | Enter your Entra desktop application ID or use the configured client. Enable the loopback redirect for desktop apps and delegated [Contacts.ReadWrite](https://learn.microsoft.com/graph/api/contact-update?view=graph-rest-1.0). This syncs the default Outlook contacts folder. |
+| Apple iCloud | Use the email for your Apple Account and an [app-specific password](https://support.apple.com/en-us/102654). |
+| Fastmail | Use your username and an app password with contacts access. |
+| Yahoo | Try your Yahoo email and an app password. CardDAV availability varies by account. Use VCF if the service refuses access. |
+| Other CardDAV | Enter an HTTPS server or address book URL and credentials. If discovery finds several books, enter the full collection URL. |
+| Proton Mail | [Export contacts as VCF](https://proton.me/support/proton-contacts) in Proton, then import here. To copy edits back, export to a new VCF and import in Proton. Review duplicates there. [Proton Mail Bridge](https://proton.me/support/why-you-need-bridge) handles IMAP and SMTP. Contacts use manual file transfer. |
+
+**Download** reads server changes and merges them locally. Check the counts and any conflicts. **Sync now → Confirm sync** also uploads additions, edits and queued deletions in the selected book. Enabling automatic sync includes future imports and runs every 30 minutes while the app is open. **Disconnect** stops sync and removes local credentials. Revoke provider access separately if required.
+
+Hyperbox uses saved server IDs, vCard UIDs, email addresses and normalized phone numbers to match contacts. It skips ambiguous imports and flags conflicting edits for review. A contact missing online stays offline. A failed upload with an uncertain outcome is held until you check the server. Mail history and system contact suggestions are outside these books.
+
+Sync covers display names, emails, phones and notes. Outlook and CardDAV also exchange categories. Google labels stay local. Embedded vCard photos become thumbnails. VCF export includes these supported fields and thumbnails. Keep your original file for full-resolution photos and other fields. Contact data and exports are ordinary local files. Store backups securely. Each book needs a separate VCF export as the Hyperbox settings backup excludes contacts.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/contacts-dark.png">
+  <img alt="Offline contacts, Proton Mail vCard transfer and the address book" src="docs/images/contacts-light.png" width="660">
 </picture>
 
 ## Install
