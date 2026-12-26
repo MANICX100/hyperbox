@@ -48,13 +48,12 @@ struct Rank {
 #[derive(Debug, Clone, Default)]
 struct Keys {
     name: String,
-    /// The words of the name.
-    words: Vec<String>,
     email: String,
-    /// The part before the `@`, and its pieces between `.`, `_`, `-` and `+`.
-    local: Vec<String>,
-    /// The domain, and each of its labels.
-    domain: Vec<String>,
+    // Ranges in the folded strings. The beginning of each is already matched
+    // by the full name or email, so only store additional word starts.
+    words: Vec<std::ops::Range<usize>>,
+    local: Vec<std::ops::Range<usize>>,
+    domain: Vec<std::ops::Range<usize>>,
 }
 
 /// How well a typed text matches a person: better first.
@@ -175,23 +174,62 @@ impl Contacts {
     /// of the address or its local part, of the domain, or else anywhere inside the name or the
     /// address. People whose every word matches at a start go first, then the rank.
     pub fn suggest(&self, text: &str, exclude: &[String], limit: usize) -> Vec<&Person> {
-        let words: Vec<String> = fold(text).split_whitespace().map(str::to_owned).collect();
-        if words.is_empty() {
+        let query = fold(text);
+        let words: Vec<_> = query.split_whitespace().collect();
+        if words.is_empty() || limit == 0 {
             return vec![];
         }
-        let mut matches: Vec<(Match, &Person)> = self
-            .people
-            .iter()
-            .filter(|p| {
-                !exclude
-                    .iter()
-                    .any(|e| e.trim().eq_ignore_ascii_case(&p.email))
-            })
-            .filter_map(|p| p.matches(&words).map(|m| (m, p)))
-            .collect();
-        // Stable: people with the same match keep their rank order.
-        matches.sort_by_key(|&(m, _)| std::cmp::Reverse(m));
-        matches.into_iter().take(limit).map(|(_, p)| p).collect()
+        // People are already ranked. Keep only the first page of each match
+        // quality, stopping as soon as the best matches fill the page.
+        let mut best = Vec::new();
+        let mut domains = Vec::new();
+        let mut inside = Vec::new();
+        for p in &self.people {
+            let Some(quality) = p.matches(&words) else {
+                continue;
+            };
+            if exclude
+                .iter()
+                .any(|e| e.trim().eq_ignore_ascii_case(&p.email))
+            {
+                continue;
+            }
+            match quality {
+                Match::Start => {
+                    best.push(p);
+                    if best.len() == limit {
+                        return best;
+                    }
+                }
+                Match::Domain if best.len() + domains.len() < limit => domains.push(p),
+                Match::Inside if best.len() + domains.len() + inside.len() < limit => {
+                    inside.push(p)
+                }
+                _ => {}
+            }
+        }
+        best.extend(domains.into_iter().chain(inside).take(limit - best.len()));
+        best
+    }
+}
+
+// The full string already matches its first word. Index the remaining
+// nonempty words without allocating a new string per word.
+fn add_words(
+    out: &mut Vec<std::ops::Range<usize>>,
+    text: &str,
+    offset: usize,
+    separator: impl Fn(char) -> bool,
+) {
+    let mut start = 0;
+    for (end, sep) in text.match_indices(separator) {
+        if start != 0 && start < end {
+            out.push(offset + start..offset + end);
+        }
+        start = end + sep.len();
+    }
+    if start != 0 && start < text.len() {
+        out.push(offset + start..offset + text.len());
     }
 }
 
@@ -199,23 +237,25 @@ impl Person {
     fn new(name: &str, email: &str, rank: Rank) -> Self {
         let folded = fold(email);
         let (local, domain) = folded.rsplit_once('@').unwrap_or((&folded, ""));
-        let pieces = |whole: &str, separators: &[char]| -> Vec<String> {
-            std::iter::once(whole)
-                .chain(whole.split(separators).skip(1))
-                .filter(|s| !s.is_empty())
-                .map(str::to_owned)
-                .collect()
-        };
+        let folded_name = fold(name);
+        let offset = folded.len() - domain.len();
+        // The full email also covers the first local part. The domain
+        // needs its own full range for searches like "example.org".
+        let mut labels = Vec::new();
+        if !domain.is_empty() {
+            labels.push(offset..folded.len());
+        }
+        add_words(&mut labels, domain, offset, |c| c == '.');
+        let mut words = Vec::new();
+        add_words(&mut words, &folded_name, 0, |c| !c.is_alphanumeric());
+        let mut parts = Vec::new();
+        add_words(&mut parts, local, 0, |c| matches!(c, '.' | '_' | '-' | '+'));
         let keys = Keys {
-            name: fold(name),
-            words: fold(name)
-                .split(|c: char| !c.is_alphanumeric())
-                .filter(|w| !w.is_empty())
-                .map(str::to_owned)
-                .collect(),
-            local: pieces(local, &['.', '_', '-', '+']),
-            domain: pieces(domain, &['.']),
-            email: folded.clone(),
+            words,
+            local: parts,
+            domain: labels,
+            name: folded_name,
+            email: folded,
         };
         let named = !name.is_empty();
         Self {
@@ -229,33 +269,34 @@ impl Person {
     }
 
     /// How well the folded `words` match, or `None` when one does not match.
-    fn matches(&self, words: &[String]) -> Option<Match> {
+    fn matches(&self, words: &[&str]) -> Option<Match> {
         let k = &self.keys;
-        words
-            .iter()
-            .map(|w| {
-                let w = w.as_str();
-                if k.words.iter().any(|x| x.starts_with(w))
-                    || k.name.starts_with(w)
-                    || k.email.starts_with(w)
-                    || k.local.iter().any(|x| x.starts_with(w))
-                {
-                    Some(Match::Start)
-                } else if k.domain.iter().any(|x| x.starts_with(w)) {
-                    Some(Match::Domain)
-                } else if k.name.contains(w) || k.email.contains(w) {
-                    Some(Match::Inside)
-                } else {
-                    None
-                }
-            })
-            .min()
-            .flatten()
+        let mut quality = Match::Start;
+        for &w in words {
+            if k.name.starts_with(w)
+                || k.email.starts_with(w)
+                || k.words.iter().any(|x| k.name[x.clone()].starts_with(w))
+                || k.local.iter().any(|x| k.email[x.clone()].starts_with(w))
+            {
+                continue;
+            }
+            if k.domain.iter().any(|x| k.email[x.clone()].starts_with(w)) {
+                quality = quality.min(Match::Domain);
+            } else if k.name.contains(w) || k.email.contains(w) {
+                quality = Match::Inside;
+            } else {
+                return None;
+            }
+        }
+        Some(quality)
     }
 }
 
 /// `text` in lower case without accents: "José Ørsted" is "jose orsted".
 fn fold(text: &str) -> String {
+    if text.is_ascii() {
+        return text.to_ascii_lowercase();
+    }
     let lower = text.to_lowercase();
     let mut out = String::with_capacity(lower.len());
     for c in DecomposingNormalizerBorrowed::new_nfd()
@@ -458,6 +499,42 @@ mod tests {
         assert!(
             c.suggest("me@", &[], 10).is_empty(),
             "own addresses from the book too"
+        );
+    }
+
+    #[test]
+    fn a_small_page_preserves_match_quality_rank_and_exclusions() {
+        let c = contacts(
+            &[],
+            &[
+                book("Ada Osmond", "ada@example.org"),
+                book("Ben", "ben@sm.example.org"),
+                book("Casey—Smith", "casey@example.org"),
+                book("Dana", "dana+smith@example.org"),
+                book("Élie", "elie@sub.sm.example.org"),
+            ],
+        );
+        let ranked = [
+            "casey@example.org",
+            "dana+smith@example.org",
+            "ben@sm.example.org",
+            "elie@sub.sm.example.org",
+            "ada@example.org",
+        ];
+        for limit in 0..=ranked.len() {
+            assert_eq!(emails(c.suggest("sm", &[], limit)), ranked[..limit]);
+        }
+        assert_eq!(
+            emails(c.suggest("sm", &[" CASEY@example.org ".into()], 2)),
+            ["dana+smith@example.org", "ben@sm.example.org"]
+        );
+        assert_eq!(
+            emails(c.suggest("elie sm.example", &[], 2)),
+            ["elie@sub.sm.example.org"]
+        );
+        assert_eq!(
+            emails(c.suggest("smith casey", &[], 2)),
+            ["casey@example.org"]
         );
     }
 
