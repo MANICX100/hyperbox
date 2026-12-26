@@ -39,6 +39,8 @@ Trust follows the OpenSSL trust store. Set `SSL_CERT_FILE` to a trusted PEM bund
 
 Open **Settings → Import and export → Contacts** in your normal profile. Choose **Import VCF** to use a UTF-8 vCard file (up to 64 MiB) immediately. No sign-in is needed for local contacts. Select **View contacts** to search, edit or add people. Their addresses are available in the composer.
 
+Type **me** in To, Cc or Bcc to suggest your current From address first. Your own addresses and aliases can also match by name or email prefix. Set **Your name** in your account’s sending settings if it is missing.
+
 To sync an import later, stay in that book and choose **Contact sync → Set up**. Each book links to one account. Use **New book** to keep work and personal contacts separate.
 
 | Service | How to connect |

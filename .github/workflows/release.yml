@@ -258,7 +258,7 @@ jobs:
           # Use a native Intel runner for the x86_64 build and its smoke check.
           - arch: x86_64
             target: x86_64-apple-darwin
-            runner: ${{ vars.RUNNER_MACOS_X64 || 'macos-15-intel' }}
+            runner: ${{ vars.RUNNER_MACOS_X64 || 'macos-26-intel' }}
     name: build (macos-${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
