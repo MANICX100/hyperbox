@@ -31,6 +31,17 @@ pub struct ImportedClient {
     secret: Zeroizing<String>,
 }
 
+impl ImportedClient {
+    /// Use a client for contacts without replacing the mail client's configuration.
+    pub fn contacts_client(&self) -> hyperbox_core::contract::Result<crate::OAuthClient> {
+        crate::OAuthClient::new(
+            &crate::GOOGLE_CONTACTS,
+            &self.client_id,
+            Some(self.secret.to_string()),
+        )
+    }
+}
+
 /// Why a file is not a client Hyperbox can use. The texts never quote the file: it holds a
 /// secret.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

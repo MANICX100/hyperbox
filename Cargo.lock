@@ -2184,6 +2184,7 @@ dependencies = [
  "hyperbox-booking",
  "hyperbox-caldav",
  "hyperbox-conformance",
+ "hyperbox-contacts",
  "hyperbox-core",
  "hyperbox-crash",
  "hyperbox-demo",
@@ -2385,6 +2386,27 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "wiremock",
+]
+
+[[package]]
+name = "hyperbox-contacts"
+version = "0.0.0-dev"
+dependencies = [
+ "base64 0.22.1",
+ "calcard",
+ "hyperbox-auth",
+ "hyperbox-avatars",
+ "hyperbox-core",
+ "hyperbox-mime",
+ "reqwest",
+ "roxmltree",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tokio",
+ "uuid",
+ "wiremock",
+ "zeroize",
 ]
 
 [[package]]

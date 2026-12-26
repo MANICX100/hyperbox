@@ -1,0 +1,12 @@
+BEGIN:VCARD
+VERSION:3.0
+FN:Ana Example
+EMAIL;TYPE=WORK:ana@example.org
+CATEGORIES:Choir,Family
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+FN:Ana Example
+EMAIL:ANA@example.org
+EMAIL:alias@example.org
+END:VCARD

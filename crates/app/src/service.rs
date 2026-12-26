@@ -1029,6 +1029,19 @@ impl Service {
         }
     }
 
+    pub(crate) fn contacts_home(&self) -> Option<PathBuf> {
+        match MODE.get() {
+            Some(Mode::Real { data, .. }) if !self.is_demo() => Some(data.clone()),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn contacts_keyring(&self) -> Option<Arc<dyn Secrets>> {
+        self.desktop_enabled()
+            .then(|| self.secrets.clone())
+            .flatten()
+    }
+
     /// Tools and an explicitly offline profile have no desktop side effects.
     pub(crate) fn desktop_enabled(&self) -> bool {
         matches!(MODE.get(), Some(Mode::Real { offline: false, .. })) && !self.is_demo()

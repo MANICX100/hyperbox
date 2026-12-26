@@ -25,6 +25,7 @@ hyperbox-avatars = { path = "../avatars" }
 log = "0.4"
 env_filter = { version = "2", default-features = false, features = ["std"] }
 hyperbox-auth = { path = "../auth" }
+hyperbox-contacts = { path = "../contacts" }
 hyperbox-backends = { path = "../backends" }
 hyperbox-booking = { path = "../booking" }
 hyperbox-caldav = { path = "../caldav" }

@@ -8,6 +8,7 @@ pub mod drafts;
 pub mod original;
 mod original_files;
 pub(crate) use original_files::{eml_name, private_file};
+mod address_book;
 mod people;
 
 #[cxx_qt::bridge]
@@ -39,6 +40,13 @@ pub mod qobject {
         #[qproperty(bool, signing_busy, READ, NOTIFY, cxx_name = "signingBusy")]
         #[qproperty(QString, signing_error, READ, NOTIFY, cxx_name = "signingError")]
         type Composer = super::ComposerRust;
+
+        #[qinvokable]
+        #[cxx_name = "contactRequest"]
+        fn contact_request(self: &Composer, request: &QString, password: &QString);
+        #[qsignal]
+        #[cxx_name = "contactResult"]
+        fn contact_result(self: Pin<&mut Composer>, result: QString);
 
         #[qinvokable]
         #[cxx_name = "changeSignDefault"]
@@ -361,6 +369,8 @@ pub struct ComposerRust {
     contacts: Arc<Contacts>,
     /// Asks the people task (`people::run`) to read a change that waits.
     people_wake: Arc<Notify>,
+    book_actions: Option<mpsc::Sender<address_book::Request>>,
+    book_cancel: Arc<Notify>,
     outbox_actions: Option<mpsc::UnboundedSender<OutboxAction>>,
 }
 
@@ -376,6 +386,8 @@ impl Default for ComposerRust {
             owned_drafts_json: QString::from("[]"),
             contacts: Arc::default(),
             people_wake: Arc::default(),
+            book_actions: None,
+            book_cancel: Arc::default(),
             outbox_actions: None,
         }
     }
@@ -625,7 +637,19 @@ impl cxx_qt::Initialize for qobject::Composer {
             Arc::clone(&reread),
         ));
         let wake = Arc::clone(&self.people_wake);
-        service().spawn(people::run(service(), self.qt_thread(), wake));
+        let changed = Arc::new(Notify::new());
+        if let Some(home) = service().contacts_home() {
+            let (tx, rx) = mpsc::channel(4);
+            self.as_mut().rust_mut().book_actions = Some(tx);
+            service().spawn(address_book::run(
+                home,
+                self.qt_thread(),
+                rx,
+                Arc::clone(&changed),
+                Arc::clone(&self.book_cancel),
+            ));
+        }
+        service().spawn(people::run(service(), self.qt_thread(), wake, changed));
         let qt = self.qt_thread();
         let s = service();
         let mut events = s.engine.events();
@@ -721,6 +745,23 @@ impl qobject::Composer {
                 composer.signing_busy_changed();
             });
         });
+    }
+
+    fn contact_request(&self, request: &QString, password: &QString) {
+        if request.to_string() == "cancel" {
+            self.book_cancel.notify_waiters();
+            return;
+        }
+        let msg = address_book::request(
+            self.book_actions.as_ref(),
+            request.to_string(),
+            password.to_string(),
+        );
+        if let Err(error) = msg {
+            let _ = self.qt_thread().queue(move |composer| {
+                composer.contact_result(QString::from(json!({"error":error}).to_string().as_str()))
+            });
+        }
     }
 
     fn configure_smime(&self, account: i64, file: &QString, password: &QString) {

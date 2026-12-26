@@ -128,6 +128,7 @@ fn main() {
                     "qml/AddAccount.qml",
                     "qml/FileImport.qml",
                     "qml/ImportExportPage.qml",
+                    "qml/ContactSettings.qml",
                     "qml/ImportList.qml",
                     "qml/ImportRow.qml",
                     "qml/MovedSettings.qml",

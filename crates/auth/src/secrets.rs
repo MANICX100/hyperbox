@@ -34,6 +34,9 @@ pub enum SecretKind {
     ImageHostKey,
     /// Local PKCS#12 path and passphrase. Never export with sign-ins.
     Smime,
+    /// Per-book secrets live outside mail accounts and portable sign-ins.
+    Contacts,
+    ContactsClient,
 }
 
 /// The id the booking key is kept under: no Account has it (store ids start at 1).
@@ -75,6 +78,8 @@ impl SecretKind {
             SecretKind::Password => "password",
             SecretKind::CalendarPassword => "calendar-password",
             SecretKind::BookingKey => "booking-api-key",
+            SecretKind::Contacts => "contact-grant",
+            SecretKind::ContactsClient => "contact-client",
             SecretKind::Smime => "smime-identity",
             SecretKind::ImageHostKey => "image-host-key",
         }
