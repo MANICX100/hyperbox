@@ -30,6 +30,11 @@ The list shows the result for the latest message. Open a conversation to check e
 
 Trust follows the OpenSSL trust store. Set `SSL_CERT_FILE` to a trusted PEM bundle before launch if your build lacks configured roots or you use a private CA. This is especially relevant for static builds on Windows and macOS. Hyperbox does not make online revocation checks.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/smime-dark.png">
+  <img alt="S/MIME results in the message list and on a verified message" src="docs/images/smime-light.png" width="660">
+</picture>
+
 ## Install
 
 The following commands require a published release of **MANICX100/hyperbox** with the corresponding assets. [Review the installers](packaging) or [download files and SHA256SUMS](https://github.com/MANICX100/hyperbox/releases) directly. Release packages share the normal Hyperbox profile and install locations. Close Hyperbox and back up your profile before switching builds. For an isolated profile, use the source build below.
