@@ -12,10 +12,10 @@ This is [MANICX100’s fork](https://github.com/MANICX100/hyperbox) of [Hyperbox
 ## Sign your mail
 
 1. In **Settings → Accounts**, select your account. Under **S/MIME**, choose a PKCS#12 file (`.p12` or `.pfx`) containing your certificate and private key. Enter the password and save.
-2. For one message, open the menu next to **Send** and select **Sign with S/MIME**. To make signing the default, enable **Sign all messages with S/MIME** in the compose settings. You can override it in the Send menu.
+2. For one message, open the menu next to **Send** and select **Sign with S/MIME**. To make signing the default, enable **Sign all messages with S/MIME** under **Settings → Appearance → Compose**. You can override it in the Send menu.
 3. Keep the file in place. Hyperbox keeps its path, fingerprint and password in the system keyring. Select it again after replacing it. **Forget** removes the keyring entry and leaves the file on disk.
 
-Each account uses one certificate. It must cover the account address and the From address used for a send. A failed signing attempt leaves the message in the Outbox. Scheduled messages keep their signing choice. Signing protects the MIME content and attachments. It provides no encryption and does not authenticate outer headers such as the subject.
+Each account uses one certificate. It must cover the account address and the From address used for a send. A failed signing attempt leaves the message in the Outbox. Scheduled messages keep their signing choice. Large Microsoft Graph messages that require splitting cannot be signed. Signing protects the MIME content and attachments. It provides no encryption and does not authenticate outer headers such as the subject.
 
 ## Read signed mail
 
