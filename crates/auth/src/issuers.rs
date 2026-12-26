@@ -103,7 +103,7 @@ pub enum IssuerId {
 }
 
 /// How the app proves itself at the token endpoint.
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 pub enum ClientKind {
     /// An installed-app client with a secret from the configuration in `var`. Google requires
     /// the secret, though it says the secret of an installed app is not secret.
@@ -116,7 +116,7 @@ pub enum ClientKind {
 }
 
 /// How a sign-in proves the account's address.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IdentityClaim {
     /// The userinfo endpoint, with `email_verified` (Google).
     Userinfo,
@@ -125,7 +125,7 @@ pub enum IdentityClaim {
 }
 
 /// One issuer. Every sign-in uses PKCE S256 and a loopback redirect.
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 pub struct OAuthProfile {
     pub issuer: IssuerId,
     /// The name in messages: "Microsoft answered 400 …".
@@ -156,6 +156,23 @@ pub struct OAuthProfile {
     /// Where a work account's admin allows the app for the whole organization.
     pub admin_consent: Option<&'static str>,
 }
+
+/// Separate consent and refresh tokens. Connecting an address book never
+/// grants mail access, and signing in to mail never asks for contacts.
+pub static GOOGLE_CONTACTS: OAuthProfile = OAuthProfile {
+    resources: &[&Resource {
+        audience: "https://people.googleapis.com",
+        scopes: &["https://www.googleapis.com/auth/contacts"],
+    }],
+    ..GOOGLE
+};
+pub static MICROSOFT_CONTACTS: OAuthProfile = OAuthProfile {
+    resources: &[&Resource {
+        audience: "https://graph.microsoft.com",
+        scopes: &["https://graph.microsoft.com/Contacts.ReadWrite"],
+    }],
+    ..MICROSOFT
+};
 
 /// Google: an installed-app client with its secret, the address from userinfo.
 pub static GOOGLE: OAuthProfile = OAuthProfile {

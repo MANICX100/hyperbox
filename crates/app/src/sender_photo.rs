@@ -33,7 +33,7 @@ use std::time::{Duration, Instant};
 use base64::Engine;
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::QString;
-use hyperbox_avatars::{DesktopContacts, FaceStyle, Policy, Resolver};
+use hyperbox_avatars::{FaceStyle, Policy, Resolver};
 use hyperbox_core::contract::model::AccountId;
 use hyperbox_sync::AccountState;
 use tokio::sync::{OnceCell, oneshot};
@@ -70,7 +70,7 @@ async fn resolver(photos: Photos) -> std::io::Result<&'static Resolver> {
         tokio::task::spawn_blocking(move || match photos {
             Photos::Profile { data, .. } => Resolver::new(
                 &data.join("cache/avatars"),
-                Arc::new(DesktopContacts),
+                Arc::new(hyperbox_contacts::Photos(data.to_path_buf())),
                 logo_dev_token(),
             ),
             Photos::Demo(dir) => Resolver::new(&dir.join("senders"), Arc::new(()), None),

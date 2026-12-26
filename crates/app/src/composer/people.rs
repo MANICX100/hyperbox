@@ -37,6 +37,7 @@ pub(super) async fn run(
     s: &'static Service,
     qt: CxxQtThread<qobject::Composer>,
     wake: Arc<Notify>,
+    changed: Arc<Notify>,
 ) {
     let mut events = s.engine.events();
     let mut book = Book::default();
@@ -70,6 +71,7 @@ pub(super) async fn run(
                     Err(RecvError::Closed) => return,
                     Ok(_) => {}
                 },
+                () = changed.notified() => {book.read=None;break;},
                 () = wake.notified(), if due.is_some() => break,
                 () = sleep_until(due.unwrap_or_else(Instant::now).into()), if due.is_some() => break,
             }
@@ -102,10 +104,16 @@ async fn load(s: &'static Service, book: &mut Book) -> Result<Contacts> {
     let mail = read_mail(s, own.clone(), now).await?;
     if book.read.is_none_or(|at| at.elapsed() > BOOK_LIFE) {
         // No Evolution Data Server (or a build without it) is an empty book, not an error.
-        let addresses =
-            tokio::task::spawn_blocking(|| DesktopContacts.addresses().unwrap_or_default())
-                .await
+        let addresses = tokio::task::spawn_blocking(move || {
+            let mut addresses = s
+                .contacts_home()
+                .map(|home| hyperbox_contacts::Database::suggestions(&home))
                 .unwrap_or_default();
+            addresses.extend(DesktopContacts.addresses().unwrap_or_default());
+            addresses
+        })
+        .await
+        .unwrap_or_default();
         *book = Book {
             addresses: Arc::new(addresses),
             read: Some(Instant::now()),

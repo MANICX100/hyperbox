@@ -8,6 +8,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+zeroize = "1"
 libc = "0.2"
 jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
 base64 = "0.22"
@@ -24,6 +25,7 @@ hyperbox-avatars = { path = "../avatars" }
 log = "0.4"
 env_filter = { version = "2", default-features = false, features = ["std"] }
 hyperbox-auth = { path = "../auth" }
+hyperbox-contacts = { path = "../contacts" }
 hyperbox-backends = { path = "../backends" }
 hyperbox-booking = { path = "../booking" }
 hyperbox-caldav = { path = "../caldav" }

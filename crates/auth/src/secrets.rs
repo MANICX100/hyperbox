@@ -32,6 +32,9 @@ pub enum SecretKind {
     /// This install's key for the signature image host. It belongs to the install: the app
     /// keeps it under [`INSTALL_SECRETS`].
     ImageHostKey,
+    /// Per-book secrets live outside mail accounts and portable sign-ins.
+    Contacts,
+    ContactsClient,
 }
 
 /// The id the booking key is kept under: no Account has it (store ids start at 1).
@@ -73,6 +76,8 @@ impl SecretKind {
             SecretKind::Password => "password",
             SecretKind::CalendarPassword => "calendar-password",
             SecretKind::BookingKey => "booking-api-key",
+            SecretKind::Contacts => "contact-grant",
+            SecretKind::ContactsClient => "contact-client",
             SecretKind::ImageHostKey => "image-host-key",
         }
     }

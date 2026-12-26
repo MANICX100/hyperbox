@@ -376,4 +376,10 @@ SettingsPage {
             }
         }
     }
+
+    Loader {
+        Layout.fillWidth: true
+        active: root.visible
+        sourceComponent: ContactSettings {}
+    }
 }
