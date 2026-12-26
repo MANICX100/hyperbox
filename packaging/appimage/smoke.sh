@@ -21,7 +21,7 @@ done
 echo "updater: present"
 # What AppImage managers and AppImageUpdate read (docs/release.md).
 info=$(readelf --string-dump=.upd_info "$appimage")
-[[ $info == *"gh-releases-zsync|daedlock|hyperbox|latest|Hyperbox-*-linux-$(uname -m).AppImage.zsync"* ]] \
+[[ $info == *"gh-releases-zsync|MANICX100|hyperbox|latest|Hyperbox-*-linux-$(uname -m).AppImage.zsync"* ]] \
   || { echo "no update information in the AppImage's runtime"; exit 1; }
 version=$(basename "$appimage" | cut -d- -f2)
 grep -qx "X-AppImage-Version=$version" squashfs-root/*.desktop \

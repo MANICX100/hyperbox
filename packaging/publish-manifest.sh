@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Writes the Homebrew cask or the Scoop manifest of a release into a clone of the tap or the
-# bucket, and commits it there. It does not push. The release workflow runs it and pushes
-# (docs/release.md); by hand, check the commit, then push it yourself.
+# bucket. Pass --render as the fifth argument to write release assets without a commit.
 #   packaging/publish-manifest.sh homebrew <version> <clone> [SHA256SUMS]   Casks/hyperbox.rb
 #   packaging/publish-manifest.sh scoop <version> <clone> [SHA256SUMS]      bucket/hyperbox.json
 # Without a SHA256SUMS file it reads the release's.
@@ -13,7 +12,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 if [ -n "${4:-}" ]; then
   sums=$(cat "$4")
 else
-  sums=$(curl -sSfL "https://github.com/daedlock/hyperbox/releases/download/v$version/SHA256SUMS")
+  sums=$(curl -sSfL "https://github.com/MANICX100/hyperbox/releases/download/v$version/SHA256SUMS")
 fi
 
 case $kind in
@@ -28,19 +27,28 @@ case $kind in
   *) echo "unknown kind: $kind" >&2; exit 1 ;;
 esac
 
-edits=(-e "s/@VERSION@/$version/g")
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+content=$(<"$template")
+content=${content//@VERSION@/$version}
 for entry in "${files[@]}"; do
   key=${entry%%:*} file=${entry#*:}
-  sum=$(awk -v f="$file" '$2 == f { print $1 }' <<<"$sums")
-  [ -n "$sum" ] || { echo "no $file in SHA256SUMS" >&2; exit 1; }
-  edits+=(-e "s/@SHA_$key@/$sum/g")
+  sum=
+  while read -r hash asset; do
+    if [[ "$asset" == "$file" ]]; then sum=$hash; break; fi
+  done <<<"$sums"
+  [[ $sum =~ ^[0-9a-fA-F]{64}$ ]] || { echo "No checksum for $file" >&2; exit 1; }
+  content=${content//@SHA_$key@/$sum}
 done
-mkdir -p "$clone/$(dirname "$out")"
-sed "${edits[@]}" "$template" > "$clone/$out"
-if grep -q '@[A-Za-z0-9_-]*@' "$clone/$out"; then
+if [[ $content =~ @[A-Za-z0-9_-]+@ ]]; then
   echo "a placeholder is left in $out" >&2
   exit 1
 fi
+if [[ ${5:-} == --render ]]; then
+  printf '%s\n' "$content" > "$clone/${out##*/}"
+  exit 0
+fi
+mkdir -p "$clone/$(dirname "$out")"
+printf '%s\n' "$content" > "$clone/$out"
 cd "$clone"
 git add "$out"
 if git diff --cached --quiet; then

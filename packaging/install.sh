@@ -1,5 +1,5 @@
 #!/bin/sh
-# Hyperbox installer: curl -fsSL https://hyperbox.email/install.sh | sh
+# Hyperbox installer: curl -fsSL https://github.com/MANICX100/hyperbox/releases/latest/download/install.sh | sh
 #
 # It installs the AppImage for your user, as ~/Applications/Hyperbox.AppImage (the usual place
 # for AppImages, a folder you can write to, so the app updates itself in place), links
@@ -13,7 +13,7 @@
 #
 # Environment (all optional):
 #   HYPERBOX_VERSION=X.Y.Z      install this release, not the latest (the same as --version)
-#   HYPERBOX_RELEASE_BASE_URL   a mirror of https://github.com/daedlock/hyperbox/releases, with
+#   HYPERBOX_RELEASE_BASE_URL   a mirror of https://github.com/MANICX100/hyperbox/releases, with
 #                               the same layout: latest/download/<file>, download/vX.Y.Z/<file>
 #   HYPERBOX_INSTALL_DIR        the AppImage's folder (default ~/Applications); on macOS
 #                               the folder of Hyperbox.app (default /Applications)
@@ -24,7 +24,7 @@
 # pipe or a log it writes plain lines.
 set -eu
 
-REPO="daedlock/hyperbox"
+REPO="MANICX100/hyperbox"
 APP_ID="email.hyperbox.Hyperbox"
 # The first version whose AppImage has `--register`. An older one starts the whole app with it.
 REGISTER_SINCE="0.1.2"
@@ -38,8 +38,8 @@ usage() {
     cat <<EOF
 Install Hyperbox: hyper fast email client for the modern human, written in Rust.
 
-  curl -fsSL https://hyperbox.email/install.sh | sh
-  curl -fsSL https://hyperbox.email/install.sh | sh -s -- [options]
+  curl -fsSL https://github.com/MANICX100/hyperbox/releases/latest/download/install.sh | sh
+  curl -fsSL https://github.com/MANICX100/hyperbox/releases/latest/download/install.sh | sh -s -- [options]
 
 Options:
   --version X.Y.Z   install this release, not the latest (the app then updates itself)
@@ -49,7 +49,7 @@ Options:
 
 Environment:
   HYPERBOX_VERSION=X.Y.Z      the same as --version
-  HYPERBOX_RELEASE_BASE_URL   a mirror of https://github.com/daedlock/hyperbox/releases
+  HYPERBOX_RELEASE_BASE_URL   a mirror of https://github.com/MANICX100/hyperbox/releases
                               (latest/download/<file>, download/vX.Y.Z/<file>)
   HYPERBOX_INSTALL_DIR        the AppImage's folder (default ~/Applications);
                               on macOS the folder of Hyperbox.app (default /Applications)
@@ -70,9 +70,9 @@ setup_colors() {
     sign_say=">" sign_ok=">" sign_warn="!" sign_err="x"
     if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-dumb}" != dumb ]; then
         esc=$(printf '\033')
-        bold="$esc[1m" dim="$esc[2m" reset="$esc[0m"
-        green="$esc[32m" yellow="$esc[33m" red="$esc[31m"
-        accent="$esc[38;5;105m"
+        bold="${esc}[1m" dim="${esc}[2m" reset="${esc}[0m"
+        green="${esc}[32m" yellow="${esc}[33m" red="${esc}[31m"
+        accent="${esc}[38;5;105m"
     else
         bold="" dim="" reset="" green="" yellow="" red="" accent=""
         return 0
@@ -90,7 +90,7 @@ setup_colors() {
             esac
             ;;
     esac
-    fancy=yes hide="$esc[?25l" show="$esc[?25h"
+    fancy=yes hide="${esc}[?25l" show="${esc}[?25h"
     sign_say="›" sign_ok="✓" sign_warn="▲" sign_err="✗"
     rgb 138 128 255
     accent=$rgb
@@ -104,11 +104,11 @@ setup_colors() {
 # rgb R G B: sets `rgb` to the escape for that text color (or the nearest of the 256 colors).
 rgb() {
     if [ "$depth" = 24 ]; then
-        rgb="$esc[38;2;$1;$2;${3}m"
+        rgb="${esc}[38;2;$1;$2;${3}m"
         return
     fi
     set -- "$(level "$1")" "$(level "$2")" "$(level "$3")"
-    rgb="$esc[38;5;$((16 + 36 * $1 + 6 * $2 + $3))m"
+    rgb="${esc}[38;5;$((16 + 36 * $1 + 6 * $2 + $3))m"
 }
 level() { if [ "$1" -lt 48 ]; then echo 0; elif [ "$1" -lt 115 ]; then echo 1; else echo $((($1 - 35) / 40)); fi; }
 
@@ -328,7 +328,7 @@ spin_start() {
                 fi
                 j=$((j + 1))
             done
-            printf '\r  %s%s%s %s%s%s' "$accent" "$f" "$reset" "$line" "$reset" "$esc[K"
+            printf '\r  %s%s%s %s%s%s' "$accent" "$f" "$reset" "$line" "$reset" "${esc}[K"
             i=$((i + 1))
             sleep 0.08
         done
@@ -341,7 +341,7 @@ spin_stop() {
     kill "$spin_pid" 2>/dev/null || true
     wait "$spin_pid" 2>/dev/null || true
     spin_pid=""
-    printf '\r%s%s%s' "$reset" "$esc[K" "$show"
+    printf '\r%s%s%s' "$reset" "${esc}[K" "$show"
 }
 
 # stop_output: stops the spinner and the download and shows the cursor (the EXIT trap).
@@ -351,7 +351,7 @@ stop_output() {
         kill "$dl_pid" 2>/dev/null || true
         wait "$dl_pid" 2>/dev/null || true
         dl_pid=""
-        [ "${frame:-0}" = 0 ] || printf '\r%s%s' "$esc[1A" "$esc[J"
+        [ "${frame:-0}" = 0 ] || printf '\r%s%s' "${esc}[1A" "${esc}[J"
     fi
     printf '%s' "$show"
 }
@@ -411,7 +411,7 @@ download() {
     wait "$dl_pid" || status=$?
     dl_pid=""
     [ $status != 0 ] || { [ "$total" = 0 ] || got=$total; progress; }
-    [ $frame = 0 ] || printf '\r%s%s' "$esc[1A" "$esc[J"
+    [ $frame = 0 ] || printf '\r%s%s' "${esc}[1A" "${esc}[J"
     printf '%s' "$show"
     clock
     took="$(((now - start) / 100)).$(((now - start) % 100 / 10)) s"
@@ -444,8 +444,8 @@ progress() {
         light=$((frame % (full + 16) - 8))
         while [ $i -lt $full ]; do
             if [ $i -ge $((light - 1)) ] && [ $i -le $((light + 1)) ]; then
-                c="$esc[38;5;255m"
-                [ "$depth" != 24 ] || c="$esc[38;2;226;223;255m"
+                c="${esc}[38;5;255m"
+                [ "$depth" != 24 ] || c="${esc}[38;2;226;223;255m"
             else
                 eval "c=\$bar_$i"
             fi
@@ -497,9 +497,9 @@ progress() {
             fi
         fi
     fi
-    [ $frame = 0 ] || printf '%s' "$esc[1A"
-    printf '\r  %s%s%s %sDownloading %s%s%s\n' "$accent" "$f" "$reset" "$bold" "$label" "$reset" "$esc[K"
-    printf '\r    %s%s  %s%s' "$bar" "$reset" "$info" "$esc[K"
+    [ $frame = 0 ] || printf '%s' "${esc}[1A"
+    printf '\r  %s%s%s %sDownloading %s%s%s\n' "$accent" "$f" "$reset" "$bold" "$label" "$reset" "${esc}[K"
+    printf '\r    %s%s  %s%s' "$bar" "$reset" "$info" "${esc}[K"
     frame=$((frame + 1))
 }
 
@@ -507,7 +507,7 @@ progress() {
 ready_card() {
     w=0
     for text in "$@"; do
-        [ ${#text} -le $w ] || w=${#text}
+        [ ${#text} -le "$w" ] || w=${#text}
     done
     w=$((w + 10))
     if [ $((w + 4)) -gt "$cols" ]; then
@@ -543,7 +543,7 @@ ready_card() {
     # The star twinkles.
     up=$(($# + 4))
     for star in '✧' '✦' '✧' '✦' '✧' '✦'; do
-        printf '%s\r%s%s%s%s%s' "$esc[${up}A" "$esc[5C" "$accent" "$star" "$reset" "$esc[${up}B"
+        printf '%s\r%s%s%s%s%s' "${esc}[${up}A" "${esc}[5C" "$accent" "$star" "$reset" "${esc}[${up}B"
         sleep 0.09
     done
     printf '\r%s' "$show"
@@ -684,7 +684,7 @@ main() {
     case "$(uname -s)" in
         Linux) os=linux ;;
         Darwin) os=macos ;;
-        *) err "This installer does not run on $(uname -s)." "It installs Hyperbox on Linux and macOS. On Windows, run this in PowerShell: irm https://hyperbox.email/install.ps1 | iex" ;;
+        *) err "This installer does not run on $(uname -s)." "It installs Hyperbox on Linux and macOS. On Windows, run this in PowerShell: irm https://github.com/MANICX100/hyperbox/releases/latest/download/install.ps1 | iex" ;;
     esac
     case "$(uname -m)" in
         x86_64 | amd64) arch=x86_64 ;;
@@ -697,7 +697,7 @@ main() {
     fi
     if [ "$(id -u)" = 0 ]; then
         err "Do not run this as root: Hyperbox installs for your user." \
-            "Run it again as yourself, without sudo. It asks before it uses sudo."
+            "Run it again as yourself, without doas. Run any prerequisite commands separately."
     fi
     if [ -n "$version" ]; then
         case "$version" in
@@ -934,12 +934,6 @@ linux_install() {
     find_asset "linux-$arch" AppImage
     check_aur
     check_installed
-    if have pacman && [ "$aur" = no ]; then
-        say "Arch Linux: the AUR package is the native choice (pacman updates it):"
-        cmd "yay -S hyperbox-bin"
-        say "Installing the AppImage."
-    fi
-
     [ ! -f "$app" ] || spin_start "Checking the installed copy"
     if [ -f "$app" ] && [ "$(sha256 "$app")" = "$expected" ]; then
         ok "$label is installed already; checking the rest."
@@ -996,8 +990,8 @@ linux_install() {
     if [ "$aur" = yes ]; then
         printf '\n'
         warn "Two copies of Hyperbox are installed now: the AUR package and this AppImage. Keep only one."
-        note "To remove the AUR package: sudo pacman -R hyperbox-bin"
-        note "To remove this one: curl -fsSL https://hyperbox.email/install.sh | sh -s -- --uninstall"
+        note "To remove the AUR package: doas pacman -R hyperbox-bin"
+        note "To remove this one: curl -fsSL https://github.com/MANICX100/hyperbox/releases/latest/download/install.sh | sh -s -- --uninstall"
     fi
     printf '\n'
 }
@@ -1042,7 +1036,7 @@ check_aur() {
     cmd "yay -Syu hyperbox-bin"
     say "${bold}Nothing to do.${reset}"
     note "To install the AppImage anyway (two copies, two updaters), add --force:"
-    note "curl -fsSL https://hyperbox.email/install.sh | sh -s -- --force"
+    note "curl -fsSL https://github.com/MANICX100/hyperbox/releases/latest/download/install.sh | sh -s -- --force"
     printf '\n'
     exit 0
 }
@@ -1101,13 +1095,13 @@ fuse_help() {
     registered=no
     if [ ! -e /dev/fuse ] && { have fusermount3 || have fusermount; }; then
         warn "FUSE is installed, but /dev/fuse is missing (a container, or the fuse module is off)."
-        note "Load it with: sudo modprobe fuse"
+        note "Load it with: doas modprobe fuse"
     else
         warn "The AppImage needs FUSE to start, and this system has no fusermount. Install it:"
-        if have apt-get; then cmd "sudo apt install fuse3"
-        elif have dnf; then cmd "sudo dnf install fuse3"
-        elif have zypper; then cmd "sudo zypper install fuse3"
-        elif have pacman; then cmd "sudo pacman -S fuse3"
+        if have apt-get; then cmd "doas apt install fuse3"
+        elif have dnf; then cmd "doas dnf install fuse3"
+        elif have zypper; then cmd "doas zypper install fuse3"
+        elif have pacman; then cmd "doas pacman -S fuse3"
         else cmd "the package \"fuse3\" (it gives fusermount3)"
         fi
     fi
@@ -1218,10 +1212,10 @@ appimagelauncher_help() {
 gapplication_help() {
     have gapplication && return 0
     warn "gapplication (GLib) is missing: Hyperbox starts, but opening it while it runs is slower."
-    if have apt-get; then cmd "sudo apt install libglib2.0-bin"
-    elif have dnf; then cmd "sudo dnf install glib2"
-    elif have zypper; then cmd "sudo zypper install glib2-tools"
-    elif have pacman; then cmd "sudo pacman -S glib2"
+    if have apt-get; then cmd "doas apt install libglib2.0-bin"
+    elif have dnf; then cmd "doas dnf install glib2"
+    elif have zypper; then cmd "doas zypper install glib2-tools"
+    elif have pacman; then cmd "doas pacman -S glib2"
     else cmd "the package that gives gapplication (GLib)"
     fi
 }

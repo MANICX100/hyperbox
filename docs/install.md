@@ -1,14 +1,14 @@
 # Install
 
-Hyperbox runs on Linux (x86_64; aarch64 in beta), on macOS (Apple silicon and Intel, macOS 15 and later) and on Windows (x64, Windows 10 version 1903 and later; ARM64 in beta). Each release is on the [releases page](https://github.com/daedlock/hyperbox/releases), with a `SHA256SUMS` file. The channels are in [ADR 0017](adr/0017-distribution-and-updates.md).
+Hyperbox runs on Linux (x86_64; aarch64 in beta), on macOS (Apple silicon and Intel, macOS 15 and later) and on Windows (x64, Windows 10 version 1903 and later; ARM64 in beta). Each release is on the [releases page](https://github.com/MANICX100/hyperbox/releases), with a `SHA256SUMS` file. The channels are in [ADR 0017](adr/0017-distribution-and-updates.md).
 
 ## One line (Linux and macOS)
 
 ```sh
-curl -fsSL https://hyperbox.email/install.sh | sh
+curl -fsSL https://github.com/MANICX100/hyperbox/releases/latest/download/install.sh | sh
 ```
 
-The installer (`packaging/install.sh`, attached to each release; `hyperbox.email/install.sh` sends you to the latest one) does these steps for your user. It never uses `sudo` without asking you, and does not run as root.
+The installer (`packaging/install.sh`, attached to each release; `https://github.com/MANICX100/hyperbox/releases/latest/download/install.sh` sends you to the latest one) does these steps for your user. It never uses `sudo` without asking you, and does not run as root.
 
 1. It finds your system and architecture. On a Mac it installs the DMG's app (see **macOS**). On a Mac it takes the build of the Mac's hardware (Apple silicon or Intel), also from a Terminal that runs under Rosetta. It stops with a clear message on a system without glibc 2.35 (Ubuntu 22.04, Debian 12, Fedora 36 and later have it; aarch64 needs glibc 2.39: Ubuntu 24.04, Debian 13, Fedora 40 and later).
 2. It downloads `SHA256SUMS` and the release's AppImage (`Hyperbox-X.Y.Z-linux-x86_64.AppImage`, or `linux-aarch64` on ARM: each release file names its version, and the installer shows it), and stops if the checksum is wrong. A file that is installed and correct is not downloaded again.
@@ -16,7 +16,7 @@ The installer (`packaging/install.sh`, attached to each release; `hyperbox.email
 4. It runs `Hyperbox.AppImage --register`, which writes the desktop entry, the D-Bus service file and the icons and exits, so Hyperbox is in your launcher before the first start. (The AppImages of 0.1.0 and 0.1.1 do not have `--register`; with them, the first start does this.)
 5. It checks what the AppImage needs from the system: FUSE (it shows the package for apt, dnf, zypper or pacman), the libraries (like `ldd`).
 6. It tells you when `gapplication` (GLib) is missing: the launcher entry uses it to open a running Hyperbox at once (a few ms); without it, a launch starts the AppImage, which hands over to the running Hyperbox (seconds). Debian and Ubuntu: `libglib2.0-bin`; Fedora and Arch: `glib2`; openSUSE: `glib2-tools`.
-7. On Arch Linux, it shows the AUR package first. It tells you how to put `~/.local/bin` on your `PATH` (bash, zsh, fish) when it is not there.
+7. It tells you how to put `~/.local/bin` on your `PATH` (bash, zsh, fish) when it is not there.
 
 Options (after `sh -s --`):
 
@@ -31,7 +31,7 @@ Environment variables (all optional):
 | Variable | What |
 | --- | --- |
 | `HYPERBOX_VERSION=X.Y.Z` | The same as `--version`. |
-| `HYPERBOX_RELEASE_BASE_URL` | A mirror of `https://github.com/daedlock/hyperbox/releases` with the same layout: `latest/download/<file>` and `download/vX.Y.Z/<file>`, each folder with its `SHA256SUMS`. A local folder works as `file:///path` (curl). |
+| `HYPERBOX_RELEASE_BASE_URL` | A mirror of `https://github.com/MANICX100/hyperbox/releases` with the same layout: `latest/download/<file>` and `download/vX.Y.Z/<file>`, each folder with its `SHA256SUMS`. A local folder works as `file:///path` (curl). |
 | `HYPERBOX_INSTALL_DIR` | The AppImage's folder (default `~/Applications`). It must be a folder you can write to, or the app cannot update itself. On macOS: the folder of `Hyperbox.app` (default `/Applications`, or `~/Applications` when `/Applications` is not yours). |
 | `HYPERBOX_BIN_DIR` | Where the `hyperbox` link goes (default `~/.local/bin`). |
 | `NO_COLOR=1` | No colors and no animation. |
@@ -39,45 +39,37 @@ Environment variables (all optional):
 A relative folder is taken from the current folder, and trailing slashes are removed. Give `--uninstall` the same `HYPERBOX_INSTALL_DIR` and `HYPERBOX_BIN_DIR`, for example:
 
 ```sh
-curl -fsSL https://hyperbox.email/install.sh | HYPERBOX_INSTALL_DIR=~/.local/opt/hyperbox sh
+curl -fsSL https://github.com/MANICX100/hyperbox/releases/latest/download/install.sh | HYPERBOX_INSTALL_DIR=~/.local/opt/hyperbox sh
 ```
 
 Run the installer again to update or repair an install. For example, to remove Hyperbox:
 
 ```sh
-curl -fsSL https://hyperbox.email/install.sh | sh -s -- --uninstall
+curl -fsSL https://github.com/MANICX100/hyperbox/releases/latest/download/install.sh | sh -s -- --uninstall
 ```
 
 The other ways:
 
 | System | Package |
 | --- | --- |
-| Arch Linux and Arch-based (Manjaro, EndeavourOS, CachyOS) | AUR: `hyperbox-bin` |
+| Arch Linux and Arch-based (Manjaro, EndeavourOS, CachyOS) | Use the fork’s AppImage |
 | NixOS, or Nix on any Linux | The flake (see **Nix**) |
 | Ubuntu 22.04 and later, Debian 12 and later, Fedora, openSUSE, others | AppImage, by hand |
 | macOS 15 and later, Apple silicon or Intel | Homebrew or the DMG (see **macOS**) |
 | Windows 10 (1903) and later, x64 | Installer or Scoop (see **Windows**) |
 
-## Arch Linux (AUR)
-
-```sh
-yay -S hyperbox-bin        # or: paru -S hyperbox-bin
-```
-
-The package holds the same files as the AppImage, with its own Qt, in `/opt/hyperbox`, and installs the desktop entry, the D-Bus service file and the icons. pacman updates it; the app does not update itself.
-
 ## Nix
 
 ```sh
-nix profile install github:daedlock/hyperbox
+nix profile install github:MANICX100/hyperbox
 ```
 
-The repo is a flake (`flake.nix`, `nix/package.nix`) for x86_64 and aarch64 Linux. Nix builds Hyperbox from source with the Qt of nixpkgs (nixos-unstable, Qt 6.12), so the first install compiles for a while. The build has no updater: `nix profile upgrade hyperbox` updates it, and About says so. To install a release (0.1.65 and later), name its tag: `github:daedlock/hyperbox/v0.1.65`.
+The repo is a flake (`flake.nix`, `nix/package.nix`) for x86_64 and aarch64 Linux. Nix builds Hyperbox from source with the Qt of nixpkgs (nixos-unstable, Qt 6.12), so the first install compiles for a while. The build has no updater: `nix profile upgrade hyperbox` updates it, and About says so. Choose a tag from the fork’s releases to pin the build.
 
 On NixOS, add the flake to your configuration's inputs:
 
 ```nix
-inputs.hyperbox.url = "github:daedlock/hyperbox";
+inputs.hyperbox.url = "github:MANICX100/hyperbox";
 # in your configuration:
 environment.systemPackages = [ inputs.hyperbox.packages.${pkgs.system}.default ];
 ```
@@ -90,7 +82,7 @@ On a Linux that is not NixOS, a program from Nix does not find the system's grap
 
 ## AppImage by hand (Ubuntu, Debian, Fedora and others)
 
-1. Download `Hyperbox-X.Y.Z-linux-x86_64.AppImage` from the [releases page](https://github.com/daedlock/hyperbox/releases) (`linux-aarch64` on an ARM machine: beta). The file name gives the version.
+1. Download `Hyperbox-X.Y.Z-linux-x86_64.AppImage` from the [releases page](https://github.com/MANICX100/hyperbox/releases) (`linux-aarch64` on an ARM machine: beta). The file name gives the version.
 2. Put it in a folder that stays, for example `~/Applications`, as `Hyperbox.AppImage`, and make it executable. The app updates this file in place and keeps its name, so a name with a version would soon be wrong:
 
    ```sh
@@ -104,7 +96,7 @@ The AppImage brings its own Qt. It has no browser engine: Hyperbox draws HTML ma
 
 ### Updates
 
-The AppImage updates itself. It looks for a new version at start and every 6 hours (one request to the releases of `daedlock/hyperbox`), downloads it in the background, and replaces the AppImage file when Hyperbox quits. If Hyperbox did not quit (for example, you logged out), the next start puts the new version in place first. The file keeps its name and its folder, so the launcher entry and the AppArmor profile stay right. If the AppImage is in a folder that you cannot write to, the update asks for your password (`pkexec`). Downloads wait in `/var/tmp/velopack/Hyperbox`.
+The AppImage updates itself. It looks for a new version at start and every 6 hours (one request to the releases of `MANICX100/hyperbox`), downloads it in the background, and replaces the AppImage file when Hyperbox quits. If Hyperbox did not quit (for example, you logged out), the next start puts the new version in place first. The file keeps its name and its folder, so the launcher entry and the AppArmor profile stay right. If the AppImage is in a folder that you cannot write to, the update asks for your password (`pkexec`). Downloads wait in `/var/tmp/velopack/Hyperbox`.
 
 An AppImage manager (AppManager, AppImageUpdate) can update the file too: the AppImage names its version and its update source. You need no manager for updates.
 
@@ -122,9 +114,9 @@ Your mail data and settings stay in `~/.hyperbox`.
 
 Hyperbox for macOS is a disk image with `Hyperbox.app` inside: `Hyperbox-X.Y.Z-macos-arm64.dmg` for Apple silicon, `Hyperbox-X.Y.Z-macos-x86_64.dmg` for an Intel Mac. It brings its own Qt. It needs macOS 15 or later.
 
-- **One line:** `curl -fsSL https://hyperbox.email/install.sh | sh` downloads the DMG, checks it against `SHA256SUMS`, copies `Hyperbox.app` to `/Applications` and links `~/.local/bin/hyperbox` to it. `sh -s -- --uninstall` removes both.
-- **Homebrew:** `brew install --cask daedlock/tap/hyperbox` takes the cask from Hyperbox's tap ([daedlock/homebrew-tap](https://github.com/daedlock/homebrew-tap)); each release updates it. The app updates itself, so `brew upgrade` leaves it alone; `brew uninstall --cask hyperbox` removes it, and `--zap` also removes your mail and settings (`~/.hyperbox`). Homebrew downloads with a quarantine mark, so the first open asks as below.
-- **By hand:** open the DMG from the [releases page](https://github.com/daedlock/hyperbox/releases) and drag Hyperbox to Applications.
+- **One line:** `curl -fsSL https://github.com/MANICX100/hyperbox/releases/latest/download/install.sh | sh` downloads the DMG, checks it against `SHA256SUMS`, copies `Hyperbox.app` to `/Applications` and links `~/.local/bin/hyperbox` to it. `sh -s -- --uninstall` removes both.
+- Install the [Homebrew cask for this fork](../README.md#linux-and-macos).
+- **By hand:** open the DMG from the [releases page](https://github.com/MANICX100/hyperbox/releases) and drag Hyperbox to Applications.
 
 The first open: the releases are signed with Hyperbox's own certificate, but not notarized by Apple (the Apple Developer Program is an open point in [ADR 0017](adr/0017-distribution-and-updates.md)). The one-line installer downloads with `curl`, which sets no download quarantine, so the app opens at once. A DMG from the browser is quarantined: the DMG opens, and at the app's first open macOS says it cannot verify it. Click Done, then allow it in System Settings › Privacy & Security › Open Anyway, and open it again. To skip this, run the one-line installer after the drag: it checks the installed copy and takes the quarantine off. This happens once: the app's own updates need no second allow, and they keep the keychain access and the permissions you gave.
 
@@ -136,14 +128,14 @@ To remove Hyperbox by hand: move `Hyperbox.app` to the Bin. Your mail and settin
 
 ## Windows
 
-Hyperbox for Windows is an installer, `Hyperbox-X.Y.Z-windows-x86_64-Setup.exe`, on the [releases page](https://github.com/daedlock/hyperbox/releases). It brings its own Qt, and the Microsoft C++ runtime when the PC does not have it. It needs Windows 10 (version 1903) or later on an x64 PC. For an ARM PC (Windows 11 on ARM, such as a Snapdragon laptop) there is `Hyperbox-X.Y.Z-windows-arm64-Setup.exe` and its portable zip; it is a beta: it is built and checked like the x64 one, but not yet tested on an ARM device.
+Hyperbox for Windows is an installer, `Hyperbox-X.Y.Z-windows-x86_64-Setup.exe`, on the [releases page](https://github.com/MANICX100/hyperbox/releases). It brings its own Qt, and the Microsoft C++ runtime when the PC does not have it. It needs Windows 10 (version 1903) or later on an x64 PC. For an ARM PC (Windows 11 on ARM, such as a Snapdragon laptop) there is `Hyperbox-X.Y.Z-windows-arm64-Setup.exe` and its portable zip; it is a beta: it is built and checked like the x64 one, but not yet tested on an ARM device.
 
 The installer puts Hyperbox in your user's folder (no administrator) and adds it to the Start menu and the desktop.
 
 **One line in PowerShell** (`packaging/install.ps1`, a file of each release; Windows PowerShell 5.1, which Windows 10 and 11 have):
 
 ```powershell
-irm https://hyperbox.email/install.ps1 | iex
+irm https://github.com/MANICX100/hyperbox/releases/latest/download/install.ps1 | iex
 ```
 
 1. It finds the processor of Windows itself (x64, or ARM64), also from a PowerShell that runs under x64 emulation on an ARM PC, and checks the Windows version (10 version 1903 or later; Windows 11 for ARM64).
@@ -152,14 +144,11 @@ irm https://hyperbox.email/install.ps1 | iex
 
 The options are environment variables, because `iex` passes no arguments: `$env:HYPERBOX_VERSION = 'X.Y.Z'` installs that release, `$env:HYPERBOX_UNINSTALL = '1'` removes Hyperbox (the mail, settings and secrets stay), `$env:HYPERBOX_FORCE = '1'` installs again, `$env:HYPERBOX_RELEASE_BASE_URL` names a mirror of the releases. A Setup.exe that the script downloads has no "downloaded from the internet" mark, so SmartScreen does not ask.
 
-**Scoop:** the portable build from Hyperbox's bucket ([daedlock/scoop-bucket](https://github.com/daedlock/scoop-bucket)); each release updates it. It adds Hyperbox to the Start menu (Scoop Apps) and a `hyperbox` command.
+Install the portable build using Scoop.
 
 ```powershell
-scoop bucket add hyperbox https://github.com/daedlock/scoop-bucket
-scoop install hyperbox/hyperbox
+scoop install https://github.com/MANICX100/hyperbox/releases/latest/download/hyperbox.json
 ```
-
-The app updates itself in its folder; `scoop update hyperbox` also updates it, and `scoop uninstall hyperbox` removes it (your mail and settings stay).
 
 To use Hyperbox with no install, download `Hyperbox-X.Y.Z-windows-x86_64-Portable.zip` (or `windows-arm64`) from the same page, unzip it to a folder you can write to, and start `Hyperbox.exe`. It updates itself in that folder.
 
