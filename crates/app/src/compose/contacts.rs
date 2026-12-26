@@ -47,6 +47,9 @@ struct Rank {
 /// The folded (lower case, no accents) parts a typed word can match.
 #[derive(Debug, Clone, Default)]
 struct Keys {
+    // Every byte present in the folded name or address. Collisions only cause
+    // an extra comparison, never a missed match.
+    bytes: u64,
     name: String,
     email: String,
     // Ranges in the folded strings. The beginning of each is already matched
@@ -71,11 +74,14 @@ enum Match {
 #[derive(Debug, Default)]
 pub struct Contacts {
     people: Vec<Person>,
+    // Kept separate from correspondents, so search, agents and frequent people
+    // never treat the user's own mail as a contact.
+    own: Vec<Person>,
 }
 
 impl Contacts {
     /// From the store's `mail` rows and the address `book`; the `own` addresses (the Accounts'
-    /// addresses and identities) and invalid addresses are left out. An address gets the name
+    /// addresses and identities) are kept out of the general ranking. An address gets the name
     /// its Messages carried most often, else the address book's.
     pub fn new(mail: &[Correspondent], book: &[BookAddress], own: &[String]) -> Self {
         struct Seen<'a> {
@@ -89,7 +95,8 @@ impl Contacts {
         let usable = |email: &str| {
             !own.iter().any(|o| o.trim().eq_ignore_ascii_case(email)) && valid_address(email)
         };
-        let mut found: HashMap<String, Seen> = HashMap::new();
+        let mut found: HashMap<String, Seen> =
+            HashMap::with_capacity(book.len().max(mail.len()).min(65_536));
         let key = |email: &str| email.trim().to_lowercase();
         for row in mail.iter().filter(|r| usable(r.email.trim())) {
             let p = found.entry(key(&row.email)).or_insert_with(|| Seen {
@@ -115,7 +122,30 @@ impl Contacts {
             p.sent_weight += row.sent_weight;
             p.received_weight += row.received_weight;
         }
-        for entry in book.iter().filter(|b| usable(b.email.trim())) {
+        let mut mine: Vec<Person> = Vec::new();
+        for email in own
+            .iter()
+            .map(|email| email.trim())
+            .filter(|email| valid_address(email))
+        {
+            if !mine.iter().any(|p| p.email.eq_ignore_ascii_case(email)) {
+                mine.push(Person::new("", email, Rank::default()));
+            }
+        }
+        for entry in book {
+            let email = entry.email.trim();
+            if let Some(person) = mine
+                .iter_mut()
+                .find(|p| p.email.eq_ignore_ascii_case(email))
+            {
+                if person.name.is_empty() && !entry.name.trim().is_empty() {
+                    *person = Person::new(entry.name.trim(), &person.email, Rank::default());
+                }
+                continue;
+            }
+            if !valid_address(email) {
+                continue;
+            }
             let p = found.entry(key(&entry.email)).or_insert_with(|| Seen {
                 email: entry.email.trim(),
                 names: Vec::new(),
@@ -161,7 +191,26 @@ impl Contacts {
                 .then_with(|| a.label.cmp(&b.label))
                 .then_with(|| a.email.cmp(&b.email))
         });
-        Self { people }
+        Self { people, own: mine }
+    }
+
+    /// Prefer the public From name to a matching address book entry. A private
+    /// account label can help with lookup, but must never appear in a To header.
+    pub fn sender_name(&mut self, email: &str, name: Option<&str>, account_label: &str) {
+        let Some(p) = self
+            .own
+            .iter_mut()
+            .find(|p| p.email.eq_ignore_ascii_case(email.trim()))
+        else {
+            return;
+        };
+        if let Some(name) = name.map(str::trim).filter(|n| !n.is_empty()) {
+            p.add_lookup_name(name);
+            p.name = name.to_owned();
+            p.label.clone_from(&p.name);
+            p.hint.clone_from(&p.email);
+        }
+        p.add_lookup_name(account_label.trim());
     }
 
     /// The first `limit` people in rank order.
@@ -174,24 +223,104 @@ impl Contacts {
     /// of the address or its local part, of the domain, or else anywhere inside the name or the
     /// address. People whose every word matches at a start go first, then the rank.
     pub fn suggest(&self, text: &str, exclude: &[String], limit: usize) -> Vec<&Person> {
-        let query = fold(text);
-        let words: Vec<_> = query.split_whitespace().collect();
-        if words.is_empty() || limit == 0 {
-            return vec![];
+        self.matching(text, exclude, limit, None)
+    }
+
+    /// Explicit recipient entry can include our own identities. Never add
+    /// them implicitly to replies or to a blank recipient field.
+    pub fn recipients(
+        &self,
+        text: &str,
+        exclude: &[String],
+        limit: usize,
+        from: &str,
+    ) -> Vec<&Person> {
+        self.matching(text, exclude, limit, Some(from))
+    }
+
+    fn matching(
+        &self,
+        text: &str,
+        exclude: &[String],
+        limit: usize,
+        from: Option<&str>,
+    ) -> Vec<&Person> {
+        if limit == 0 {
+            return Vec::new();
         }
+        // Most keystrokes are one lower-case word. Borrow that input directly.
+        let folded;
+        let query = if text
+            .bytes()
+            .all(|b| b.is_ascii() && !b.is_ascii_uppercase())
+        {
+            text
+        } else {
+            folded = fold(text);
+            &folded
+        };
+        let mut parts = query.split_whitespace();
+        let Some(first) = parts.next() else {
+            return Vec::new();
+        };
+        let pair;
+        let many;
+        let words = if let Some(second) = parts.next() {
+            pair = [first, second];
+            if let Some(third) = parts.next() {
+                many = [first, second, third]
+                    .into_iter()
+                    .chain(parts)
+                    .collect::<Vec<_>>();
+                many.as_slice()
+            } else {
+                &pair
+            }
+        } else {
+            std::slice::from_ref(&first)
+        };
         // People are already ranked. Keep only the first page of each match
         // quality, stopping as soon as the best matches fill the page.
-        let mut best = Vec::new();
+        let mut best = Vec::with_capacity(limit.min(8));
+        let excluded = |p: &Person| {
+            exclude
+                .iter()
+                .any(|e| e.trim().eq_ignore_ascii_case(&p.email))
+        };
+        let required = words.iter().fold(0, |mask, word| mask | byte_mask(word));
+        if let Some(from) = from {
+            let me = words == ["me"];
+            for p in &self.own {
+                if (!me
+                    && (p.keys.bytes & required != required
+                        || !words.iter().all(|w| p.starts_word(w))))
+                    || excluded(p)
+                {
+                    continue;
+                }
+                if p.email.eq_ignore_ascii_case(from) {
+                    best.insert(0, p);
+                } else if best.len() < limit {
+                    best.push(p);
+                }
+            }
+            if best.len() >= limit {
+                best.truncate(limit);
+                return best;
+            }
+        }
         let mut domains = Vec::new();
         let mut inside = Vec::new();
         for p in &self.people {
-            let Some(quality) = p.matches(&words) else {
+            if p.keys.bytes & required != required {
+                continue;
+            }
+            // Once a page fills, cheaper prefix checks suffice for later people.
+            let room = best.len() + domains.len();
+            let Some(quality) = p.matches(words, room < limit, room + inside.len() < limit) else {
                 continue;
             };
-            if exclude
-                .iter()
-                .any(|e| e.trim().eq_ignore_ascii_case(&p.email))
-            {
+            if excluded(p) {
                 continue;
             }
             match quality {
@@ -201,11 +330,8 @@ impl Contacts {
                         return best;
                     }
                 }
-                Match::Domain if best.len() + domains.len() < limit => domains.push(p),
-                Match::Inside if best.len() + domains.len() + inside.len() < limit => {
-                    inside.push(p)
-                }
-                _ => {}
+                Match::Domain => domains.push(p),
+                Match::Inside => inside.push(p),
             }
         }
         best.extend(domains.into_iter().chain(inside).take(limit - best.len()));
@@ -233,6 +359,11 @@ fn add_words(
     }
 }
 
+fn byte_mask(s: &str) -> u64 {
+    s.bytes()
+        .fold(0, |mask, b| mask | 1u64.wrapping_shl(u32::from(b)))
+}
+
 impl Person {
     fn new(name: &str, email: &str, rank: Rank) -> Self {
         let folded = fold(email);
@@ -251,6 +382,7 @@ impl Person {
         let mut parts = Vec::new();
         add_words(&mut parts, local, 0, |c| matches!(c, '.' | '_' | '-' | '+'));
         let keys = Keys {
+            bytes: byte_mask(&folded) | byte_mask(&folded_name),
             words,
             local: parts,
             domain: labels,
@@ -268,21 +400,42 @@ impl Person {
         }
     }
 
+    fn add_lookup_name(&mut self, name: &str) {
+        if name.is_empty() || name.eq_ignore_ascii_case(&self.name) {
+            return;
+        }
+        let k = &mut self.keys;
+        let offset = k.name.len();
+        k.name.push(' ');
+        k.name.push_str(&fold(name));
+        k.bytes |= byte_mask(&k.name[offset..]);
+        add_words(&mut k.words, &k.name[offset..], offset, |c| {
+            !c.is_alphanumeric()
+        });
+    }
+
+    fn starts_word(&self, w: &str) -> bool {
+        let k = &self.keys;
+        k.name.starts_with(w)
+            || k.email.starts_with(w)
+            || k.words.iter().any(|x| k.name[x.clone()].starts_with(w))
+            || k.local.iter().any(|x| k.email[x.clone()].starts_with(w))
+    }
+
     /// How well the folded `words` match, or `None` when one does not match.
-    fn matches(&self, words: &[&str]) -> Option<Match> {
+    fn matches(&self, words: &[&str], domain: bool, inside: bool) -> Option<Match> {
         let k = &self.keys;
         let mut quality = Match::Start;
         for &w in words {
-            if k.name.starts_with(w)
-                || k.email.starts_with(w)
-                || k.words.iter().any(|x| k.name[x.clone()].starts_with(w))
-                || k.local.iter().any(|x| k.email[x.clone()].starts_with(w))
-            {
+            if self.starts_word(w) {
                 continue;
+            }
+            if !domain {
+                return None;
             }
             if k.domain.iter().any(|x| k.email[x.clone()].starts_with(w)) {
                 quality = quality.min(Match::Domain);
-            } else if k.name.contains(w) || k.email.contains(w) {
+            } else if inside && (k.name.contains(w) || k.email.contains(w)) {
                 quality = Match::Inside;
             } else {
                 return None;
@@ -499,6 +652,51 @@ mod tests {
         assert!(
             c.suggest("me@", &[], 10).is_empty(),
             "own addresses from the book too"
+        );
+    }
+
+    #[test]
+    fn explicit_recipients_include_my_names_addresses_and_me() {
+        let mut c = Contacts::new(
+            &[row("Dana", "another@example.net", 8, 2, 5)],
+            &[book("Dána Reed", "OWNER@example.org")],
+            &[
+                "owner@example.org".into(),
+                "alias@example.org".into(),
+                "ALIAS@example.org".into(),
+                "bad".into(),
+            ],
+        );
+        let addr = "alias@example.org";
+        assert_eq!(c.recipients("Dan", &[], 1, addr)[0].name, "Dána Reed");
+        c.sender_name(addr, Some("Dana Lee"), "Personal");
+        assert_eq!(
+            emails(c.recipients("Dan", &[], 3, addr)),
+            [addr, "owner@example.org", "another@example.net"]
+        );
+        for text in ["DANA LE", "lee", "ALIas@", " Me ", "personal"] {
+            let found = c.recipients(text, &[], 1, addr);
+            assert_eq!(emails(found), [addr]);
+        }
+        assert_eq!(
+            emails(c.recipients("me", &[" ALIAS@example.org ".into()], 6, addr)),
+            ["owner@example.org"]
+        );
+        assert_eq!(
+            emails(c.recipients("Me", &[], 6, "OWNER@example.org")),
+            ["owner@example.org", addr]
+        );
+        assert_eq!(emails(c.suggest("dan", &[], 6)), ["another@example.net"]);
+        assert!(c.recipients("", &[], 6, addr).is_empty());
+        assert_eq!(emails(c.recipients("dana lee alias", &[], 1, addr)), [addr]);
+        assert!(c.recipients("me", &[], 0, addr).is_empty());
+        assert_eq!(c.recipients("personal", &[], 6, addr)[0].label, "Dana Lee");
+        c.sender_name("owner@example.org", None, "Private account");
+        assert_eq!(c.recipients("private", &[], 1, addr)[0].label, "Dána Reed");
+        assert!(
+            c.recipients("example", &[], 6, addr)
+                .iter()
+                .all(|p| p.email == "another@example.net")
         );
     }
 

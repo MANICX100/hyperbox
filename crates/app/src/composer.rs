@@ -279,6 +279,15 @@ pub mod qobject {
         /// JSON, best first.
         #[qinvokable]
         fn suggest(self: &Composer, text: &QString, exclude: &QString) -> QString;
+        /// As suggest, prioritizing the selected From address for "me".
+        #[qinvokable]
+        #[cxx_name = "suggestFor"]
+        fn suggest_for(
+            self: &Composer,
+            text: &QString,
+            exclude: &QString,
+            from: &QString,
+        ) -> QString;
         /// Reads a change to the people for `suggest` that waits, without a composition: the
         /// search field's From and To pickers.
         #[qinvokable]
@@ -1051,10 +1060,14 @@ impl qobject::Composer {
     }
 
     fn suggest(&self, text: &QString, exclude: &QString) -> QString {
+        self.suggest_for(text, exclude, &QString::default())
+    }
+
+    fn suggest_for(&self, text: &QString, exclude: &QString, from: &QString) -> QString {
         let exclude: Vec<String> = serde_json::from_str(&exclude.to_string()).unwrap_or_default();
-        let people = self
-            .contacts
-            .suggest(&text.to_string(), &exclude, SUGGESTIONS);
+        let people =
+            self.contacts
+                .recipients(&text.to_string(), &exclude, SUGGESTIONS, &from.to_string());
         QString::from(to_json(&people).as_str())
     }
 

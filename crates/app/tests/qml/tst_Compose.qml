@@ -80,6 +80,17 @@ Item {
                   check(sheet.title === "New message", "the title is New message, got " + sheet.title)
                   check(sheet.fromAddress === "sam@example.com" && compose.account(compose.sheetState.account).name === "Gmail", "From is the open thread's account")
                   check(sheet.toInput.activeFocus, "the focus starts in To")
+                  sheet.recipientText = "me"
+              } },
+            { what: "me suggests the current sender", until: () => sheet.suggestions[0]?.email === sheet.fromAddress,
+              then: () => key(Qt.Key_Return) },
+            { what: "my address becomes a chip", until: () => sheet.recipients.length === 1,
+              then: () => {
+                  check(sheet.recipients[0].email === sheet.fromAddress, "Enter chose the current sender")
+                  sheet.recipientText = "me"
+                  check(!sheet.suggestions.some(p => p.email === sheet.fromAddress), "no duplicate")
+                  sheet.recipientText = ""
+                  compose.editRecipients(false, [], "", 0)
                   sheet.recipientText = "lin"
               } },
             { what: "typing in To suggests people from the store", until: () => sheet.suggestions.length > 0,
@@ -89,7 +100,7 @@ Item {
                   const twoWords = JSON.parse(Composer.suggest("LÍNA had", "[]"))
                   check(twoWords.length > 0 && twoWords[0].label === "Lina Haddad", "every word matches, without case and accents; got " + JSON.stringify(twoWords))
                   const own = sheet.accounts.map(a => a.address.toLowerCase())
-                  check(!JSON.parse(Composer.suggest("sam", "[]")).some(p => own.includes(p.email.toLowerCase())), "my own addresses are not suggested")
+                  check(JSON.parse(Composer.suggest("sam", "[]")).some(p => own.includes(p.email.toLowerCase())), "my own address matches its prefix")
                   key(Qt.Key_Return)
               } },
             { what: "Enter makes the suggestion a chip", until: () => sheet.recipients.length === 1,

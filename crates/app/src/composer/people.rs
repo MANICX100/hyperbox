@@ -88,14 +88,8 @@ struct Book {
 
 /// The people in the store and the address book, ranked, built off the GUI thread.
 async fn load(s: &'static Service, book: &mut Book) -> Result<Contacts> {
-    let own: Vec<String> = s
-        .accounts()
-        .into_iter()
-        .flat_map(|a| {
-            let identities = a.identities.into_iter().map(|i| i.address.email);
-            std::iter::once(a.address).chain(identities)
-        })
-        .collect();
+    let accounts = s.accounts();
+    let own = crate::compose::sender::own_addresses(&accounts);
     let now = s.now.unwrap_or_else(|| {
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -120,9 +114,19 @@ async fn load(s: &'static Service, book: &mut Book) -> Result<Contacts> {
         };
     }
     let addresses = Arc::clone(&book.addresses);
-    tokio::task::spawn_blocking(move || Contacts::new(&mail, &addresses, &own))
-        .await
-        .map_err(|e| hyperbox_core::contract::Error::Storage(format!("a read task stopped: {e}")))
+    tokio::task::spawn_blocking(move || {
+        let mut contacts = Contacts::new(&mail, &addresses, &own);
+        for account in &accounts {
+            let name = crate::compose::sender::sender_name(account);
+            contacts.sender_name(&account.address, name.as_deref(), &account.name);
+            for alias in &account.identities {
+                contacts.sender_name(&alias.address.email, alias.address.name.as_deref(), "");
+            }
+        }
+        contacts
+    })
+    .await
+    .map_err(|e| hyperbox_core::contract::Error::Storage(format!("a read task stopped: {e}")))
 }
 
 /// Everyone in the store: the read pool's query on the store file, or in the demo, the

@@ -1346,9 +1346,15 @@ Item {
         setState(host, Object.assign({}, state, { recipients, editedEmails: Array.from(edited) }))
     }
 
+    // Refresh the open picker if the background lookup finishes after typing.
+    property int peopleRevision: 0
+    Connections {
+        target: Composer
+        function onPeopleLoaded() { flow.peopleRevision++ }
+    }
     function suggest(text, state) {
-        if (!state || !text.trim()) return []
-        return JSON.parse(Composer.suggest(text, JSON.stringify(state.recipients.map(r => r.email))))
+        if (!state || !text.trim() || peopleRevision < 0) return []
+        return JSON.parse(Composer.suggestFor(text, JSON.stringify(state.recipients.map(r => r.email)), senderOf(state)?.address ?? ""))
     }
 
     function acceptPerson(host, person, field) {
