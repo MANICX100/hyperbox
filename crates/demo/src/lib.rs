@@ -422,6 +422,16 @@ impl MailSource for DemoSource {
         Box::pin(std::future::ready(Ok(Applied::Unchanged)))
     }
 
+    /// The mail keeps its place in the list, which the cursors count, in no folder.
+    fn empty_trash<'a>(&'a self, keep: &'a [String]) -> BoxFuture<'a, Result<()>> {
+        for m in self.messages().iter_mut() {
+            if !keep.contains(&m.remote_id) && m.folders.iter().any(|f| f == mail::TRASH) {
+                m.folders.clear();
+            }
+        }
+        Box::pin(std::future::ready(Ok(())))
+    }
+
     fn mirror_draft<'a>(
         &'a self,
         draft: &'a hyperbox_core::contract::source::DraftMirror,

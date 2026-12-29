@@ -693,6 +693,20 @@ impl MailSource for Fake {
         })
     }
 
+    fn empty_trash<'a>(&'a self, keep: &'a [String]) -> BoxFuture<'a, Result<()>> {
+        let result = self.call("empty_trash").map(|mut s| {
+            let trash = s
+                .folders
+                .iter()
+                .find(|f| f.role == Some(FolderRole::Trash))
+                .map(|f| f.remote_id.clone());
+            s.server.retain(|id, m| {
+                keep.contains(id) || !m.folders.iter().any(|f| Some(f) == trash.as_ref())
+            });
+        });
+        Box::pin(std::future::ready(result))
+    }
+
     fn mirror_draft<'a>(
         &'a self,
         draft: &'a hyperbox_core::contract::source::DraftMirror,

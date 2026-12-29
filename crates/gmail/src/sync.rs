@@ -445,6 +445,20 @@ pub async fn search(
     })
 }
 
+/// Every message id in the Trash.
+pub(crate) async fn trashed(api: &Api) -> Result<Vec<String>> {
+    let mut ids = Vec::new();
+    let mut page: Option<String> = None;
+    loop {
+        let list = list(api, Lane::Now, None, Some("TRASH"), page.as_deref(), 500).await?;
+        ids.extend(list.messages.into_iter().map(|m| m.id));
+        match list.next_page_token {
+            Some(next) if page.as_ref() != Some(&next) => page = Some(next),
+            _ => return Ok(ids),
+        }
+    }
+}
+
 /// One newest-first page. Gmail omits spam and trash by default, including on a label query.
 async fn list(
     api: &Api,

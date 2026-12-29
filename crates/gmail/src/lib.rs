@@ -310,6 +310,20 @@ impl GmailSource {
         Ok(())
     }
 
+    /// The Trash label and a deletion are not one request: the ids are listed just before, so a
+    /// message that left the Trash earlier is not among them.
+    async fn delete_trash(&self, keep: &[String]) -> Result<()> {
+        let mut ids = sync::trashed(&self.api).await?;
+        ids.retain(|id| !keep.contains(id));
+        for ids in ids.chunks(BATCH_DELETE) {
+            let body = serde_json::json!({ "ids": ids });
+            self.api
+                .post_only(&["messages", "batchDelete"], &body)
+                .await?;
+        }
+        Ok(())
+    }
+
     async fn insert(&self, folder: &str, raw: &[u8], flags: Flags) -> Result<()> {
         let body = InsertBody {
             raw: URL_SAFE.encode(raw),
@@ -333,6 +347,9 @@ impl GmailSource {
         Ok(SentCopy::ServerKept(Some(sent.id)))
     }
 }
+
+/// The most ids that one `messages.batchDelete` takes.
+const BATCH_DELETE: usize = 1000;
 
 /// A cursor of the other kind: from an older Hyperbox, or a mix-up. The engine starts again.
 fn not_a_cursor(method: &str, cursor: Option<&SyncCursor>) -> Error {
@@ -490,6 +507,10 @@ impl MailSource for GmailSource {
     /// Gmail ids never change.
     fn apply<'a>(&'a self, action: &'a Action) -> BoxFuture<'a, Result<Applied>> {
         Box::pin(async move { self.apply_action(action).await.map(|()| Applied::Unchanged) })
+    }
+
+    fn empty_trash<'a>(&'a self, keep: &'a [String]) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.delete_trash(keep))
     }
 
     fn mirror_draft<'a>(

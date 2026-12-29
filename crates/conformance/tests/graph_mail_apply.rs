@@ -843,3 +843,23 @@ async fn a_moved_message_graph_refuses_after_a_restart_stays_in_its_new_folder()
         run.engine.shutdown().await;
     }
 }
+
+/// More messages than one page, one of them restored here, and mail in other folders.
+#[tokio::test]
+async fn an_emptied_trash_keeps_the_restored_message_and_every_other_folder() {
+    let fake = FakeGraphMail::start().await;
+    fake.deliver(INBOX, "m1", "One", "2026-11-20T09:00:00Z");
+    for n in 0..230 {
+        fake.deliver(TRASH, &format!("t{n}"), "Old", "2026-11-19T09:00:00Z");
+    }
+    let mail = source(&fake);
+    mail.empty_trash(&["t7".into()]).await.unwrap();
+    let left: Vec<String> = fake
+        .state()
+        .messages
+        .iter()
+        .filter(|(_, m)| !m.deleted)
+        .map(|(id, _)| id.clone())
+        .collect();
+    assert_eq!(left, ["m1", "t7"]);
+}

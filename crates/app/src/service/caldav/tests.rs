@@ -81,6 +81,7 @@ fn open(dir: &Path, secrets: Arc<dyn Secrets>, net: Arc<FakeCalDav>) -> Service 
         backends: Backends::new(Some(secrets), None).with_caldav_net(net),
         calendar_epoch: Default::default(),
         trashed: Default::default(),
+        marked_read: Default::default(),
         now: None,
     }
 }

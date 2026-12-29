@@ -33,6 +33,8 @@ T.Pane {
     // The Unified Inbox's number (the total of the accounts'), and the Outbox ({ count, failed,
     // scheduled }: `scheduled` counts the mail that waits for its time).
     property int unified: 0
+    // The Unified Inbox's unread threads, whatever its number counts.
+    property int unifiedUnread: 0
     property var outbox: ({ count: 0, failed: false, scheduled: 0 })
     // One account only (S8): its mailboxes are the panel, and "Unified Inbox" never shows.
     readonly property bool single: accounts.length === 1
@@ -51,6 +53,15 @@ T.Pane {
     signal composeClicked()
     signal mailboxActivated(real account, string key, string folder)
     signal accountToggled(int index, bool open)
+    // The row's own action: Mark all as read on an Inbox, the Archive, Spam or a folder with unread
+    // mail, and Empty Trash on the Trash.
+    signal markReadClicked(real account, string key, string folder)
+    signal emptyTrashClicked(real account)
+
+    // A row that is not counted has -1, so its action always shows.
+    function canMarkRead(key, folder, unread) {
+        return unread !== 0 && (folder !== "" || ["inbox", "archive", "spam"].includes(key))
+    }
 
     // The mailbox list's one Tab stop takes the focus (F6), else Compose.
     function focusCurrent(reason = Qt.TabFocusReason) {
@@ -155,6 +166,12 @@ T.Pane {
                 count: modelData.key === "inbox" ? root.inboxCount(group.accountData) : 0
                 countUnread: root.countUnread
                 current: root.isSelected(group.accountData.id, modelData.key, "")
+                readonly property bool trash: modelData.key === "trash"
+                actionIcon: trash ? "trash" : "mark-read"
+                actionText: trash ? qsTr("Empty Trash")
+                    : root.canMarkRead(modelData.key, "", modelData.count) ? qsTr("Mark all as read") : ""
+                onActionClicked: trash ? root.emptyTrashClicked(group.accountData.id)
+                    : root.markReadClicked(group.accountData.id, modelData.key, "")
                 onClicked: root.mailboxActivated(group.accountData.id, modelData.key, "")
             }
         }
@@ -186,6 +203,9 @@ T.Pane {
                 count: root.countUnread ? Math.max(0, modelData.count) : 0
                 countUnread: root.countUnread
                 current: root.isSelected(folderRows.accountData.id, "", modelData.folder)
+                actionIcon: "mark-read"
+                actionText: root.canMarkRead("", modelData.folder, modelData.count) ? qsTr("Mark all as read") : ""
+                onActionClicked: root.markReadClicked(folderRows.accountData.id, "", modelData.folder)
                 onClicked: root.mailboxActivated(folderRows.accountData.id, "", modelData.folder)
             }
         }
@@ -316,6 +336,9 @@ T.Pane {
                         countUnread: root.countUnread && modelData.key === "inbox"
                         countDanger: modelData.danger ?? false
                         current: root.isSelected(-1, modelData.key, "")
+                        actionIcon: "mark-read"
+                        actionText: root.canMarkRead(modelData.key, "", root.unifiedUnread) ? qsTr("Mark all as read") : ""
+                        onActionClicked: root.markReadClicked(-1, modelData.key, "")
                         onClicked: root.mailboxActivated(-1, modelData.key, "")
                     }
                 }

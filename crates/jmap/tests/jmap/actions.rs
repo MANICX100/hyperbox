@@ -157,3 +157,33 @@ async fn trash_without_a_trash_folder_is_rejected() {
         Err(Error::Rejected(_))
     ));
 }
+
+#[tokio::test]
+async fn an_emptied_trash_destroys_only_the_mail_that_is_in_it_alone() {
+    let fake = fake_with_mail().await;
+    let trashed = json!({ "mb-trash": true });
+    let both = json!({ "mb-trash": true, "mb-travel": true });
+    for (id, mailboxes) in [("e2", &trashed), ("e3", &both), ("e4", &trashed)] {
+        let mut state = fake.state();
+        let mut email = state.emails[0].clone();
+        email["id"] = json!(id);
+        email["mailboxIds"] = mailboxes.clone();
+        state.emails.push(email);
+    }
+    let jmap = client(&fake);
+    jmap.empty_trash(&["e4".into()]).await.unwrap();
+    let state = fake.state();
+    let left: Vec<_> = state
+        .emails
+        .iter()
+        .map(|e| (&e["id"], &e["mailboxIds"]))
+        .collect();
+    assert_eq!(
+        left,
+        [
+            (&json!("e1"), &json!({ "mb-inbox": true })),
+            (&json!("e3"), &json!({ "mb-travel": true })),
+            (&json!("e4"), &trashed),
+        ]
+    );
+}

@@ -37,6 +37,12 @@ T.Button {
     // The tooltip: the name and its key ("Work", "G 2").
     property string tip
     property string tipKbd
+    // A quick action at the row's end, such as "Mark all as read": its icon and its words. It shows on
+    // the mailbox on screen, and on the others under the pointer; the count gives up its place.
+    property string actionIcon
+    property string actionText
+    readonly property bool actionShown: actionText !== "" && health === "" && (current || showHover)
+    signal actionClicked()
     // Draws a state without input, for the gallery and the state matrix: hover | active | focus.
     property string forceState: ""
     // On the panel island (sidebar.md direction B): the island's surface fills, not the chrome's.
@@ -97,10 +103,29 @@ T.Button {
         }
         // .hb-folders__count: 400 12px/16px, tabular, fg-subtle; danger for a failed Outbox.
         RollingNumber {
-            visible: control.count > 0 && control.health === ""
+            visible: control.count > 0 && control.health === "" && !(control.actionShown && control.showHover)
             style: Theme.text.caption
             color: control.countDanger ? Theme.danger : Theme.fgSubtle
             value: control.count
+        }
+        // Made the first time it shows, then kept. A row is 30 px high, the button 26.
+        Loader {
+            id: action
+            readonly property bool wanted: control.actionShown
+            onWantedChanged: if (wanted) active = true
+            Component.onCompleted: if (wanted) active = true
+            active: false
+            visible: wanted
+            Layout.rightMargin: -6
+            sourceComponent: IconButton {
+                size: "sm"
+                onNav: !control.onIsland
+                // The mailbox list is one Tab stop; the command palette has the action for the keyboard.
+                focusPolicy: Qt.NoFocus
+                icon.name: control.actionIcon
+                text: control.actionText
+                onClicked: control.actionClicked()
+            }
         }
         // .hb-side__health: a 14 px icon.
         Icon {
@@ -154,7 +179,7 @@ T.Button {
         // The sidebar is at the window edge: open to the right, centered on the row.
         x: control.width + Theme.space2
         y: Math.round((control.height - height) / 2)
-        visible: (control.tip !== "" || control.exactCount !== "") && (control.hovered || control.visualFocus)
+        visible: (control.tip !== "" || control.exactCount !== "") && (control.hovered || control.visualFocus) && !(action.item?.hovered ?? false)
         text: [control.tip || control.text, control.health !== "" ? control.healthText : control.exactCount].filter(part => part !== "").join(" · ")
         kbd: control.tipKbd
     }

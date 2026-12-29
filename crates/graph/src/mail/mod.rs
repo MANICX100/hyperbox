@@ -235,6 +235,10 @@ impl MailSource for GraphMail {
         })
     }
 
+    fn empty_trash<'a>(&'a self, keep: &'a [String]) -> BoxFuture<'a, contract::Result<()>> {
+        Box::pin(async move { self.delete_trash(keep).await.map_err(|e| self.contract(e)) })
+    }
+
     fn mirror_draft<'a>(
         &'a self,
         draft: &'a DraftMirror,

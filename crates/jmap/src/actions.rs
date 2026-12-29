@@ -7,7 +7,7 @@
 //! - A move patches only the mailboxes added and removed (`mailboxIds/<id>`). An Email can be
 //!   in several mailboxes, so labels work too. Archive is such a move.
 //! - Trash sets the Email's mailboxes to the Trash mailbox alone, found by its role. Nothing is
-//!   destroyed: the server decides when trashed mail goes.
+//!   destroyed: the server decides when trashed mail goes, or the person empties the Trash.
 //! - Every change is safe to send again after a lost answer: the same patch gives the same
 //!   Email. JMAP ids survive a move, so the id never changes (`Applied::Unchanged`).
 //! - An Email that the server has no more (`notFound`) is a success: the change has nothing
@@ -22,6 +22,11 @@ use serde_json::{Map, Value, json};
 use crate::api::{Api, Body, Call};
 use crate::error;
 use crate::session::is_id;
+use crate::sync;
+
+/// Emails in one `Email/set`: every server must take 500 (RFC 8620 §2 `maxObjectsInSet`), and a
+/// short request loses less when it is cut off.
+const SET_OBJECTS: usize = 100;
 
 pub(crate) async fn apply(api: &Api, action: &Action) -> Result<Applied> {
     let (remote_id, patch) = match action {
@@ -56,6 +61,57 @@ pub(crate) async fn apply(api: &Api, action: &Action) -> Result<Applied> {
         Some(refusal) => Err(set_error(refusal)),
         None => Err(error::unreadable()),
     }
+}
+
+/// Destroys the Emails that are only in the Trash; one that is also in another mailbox leaves the
+/// Trash. The mailboxes of each Email are read just before, so one that left the Trash stays.
+pub(crate) async fn empty_trash(api: &Api, keep: &[String]) -> Result<()> {
+    let trash = trash(api).await?;
+    let mut ids = sync::members(api, &trash).await?;
+    ids.retain(|id| !keep.contains(id));
+    let session = api.session_in(Lane::Now).await?;
+    for ids in ids.chunks(session.limits.objects.clamp(1, SET_OBJECTS)) {
+        let get = Call {
+            name: "Email/get",
+            args: json!({ "accountId": session.account, "ids": ids, "properties": ["mailboxIds"] }),
+        };
+        let answer = api.call_in(&[get], Lane::Now).await?.remove(0);
+        let mut destroy = Vec::new();
+        let mut update = Map::new();
+        for email in answer["list"].as_array().ok_or_else(error::unreadable)? {
+            let (Some(id), Some(mailboxes)) =
+                (email["id"].as_str(), email["mailboxIds"].as_object())
+            else {
+                return Err(error::unreadable());
+            };
+            if !mailboxes.contains_key(&trash) {
+                continue;
+            }
+            if mailboxes.len() == 1 {
+                destroy.push(id);
+            } else {
+                let patch = json!({ format!("mailboxIds/{trash}"): null });
+                update.insert(id.to_owned(), patch);
+            }
+        }
+        if destroy.is_empty() && update.is_empty() {
+            continue;
+        }
+        let set = Call {
+            name: "Email/set",
+            args: json!({ "accountId": session.account, "destroy": destroy, "update": update }),
+        };
+        let answer = api.call_in(&[set], Lane::Now).await?.remove(0);
+        let refused = ["notDestroyed", "notUpdated"]
+            .iter()
+            .filter_map(|part| answer[*part].as_object())
+            .flat_map(Map::values)
+            .find(|refusal| refusal["type"] != "notFound");
+        if let Some(refusal) = refused {
+            return Err(set_error(refusal));
+        }
+    }
+    Ok(())
 }
 
 /// Stores `raw` in the mailbox `folder` with `flags` (`Email/import`).

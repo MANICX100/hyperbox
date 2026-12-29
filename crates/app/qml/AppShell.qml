@@ -136,6 +136,8 @@ AppFrame {
     readonly property alias banner: offline
     readonly property alias pickPane: addedPane
     readonly property alias sidebarOverlay: overlay
+    readonly property alias mailSidebar: sidebar
+    readonly property alias trashDialog: emptyTrash
     // For tst_Sidebar.qml: the marks of notifications.md C2, by markKey().
     property alias countMarks: sidebarState.countMarks
     function markKey(account) { return sidebarState.markKey(account) }
@@ -494,6 +496,29 @@ AppFrame {
             if (root.mailbox === "inbox" && root.folder === "" && !inbox.searching) root.unarchived = ids[0]
         })
     }
+    // Mark all as read, on a sidebar row or from the palette: every unread thread of the mailbox, also
+    // the ones the list did not load.
+    function markAllRead(account, key, folderName) { MailService.markAllRead(account, key, folderName) }
+    function askEmptyTrash(account) {
+        const a = nav.accounts.find(a => a.id === account)
+        if (!a) return
+        emptyTrash.account = account
+        emptyTrash.address = a.address
+        emptyTrash.open()
+    }
+    Dialog {
+        id: emptyTrash
+        property real account: -1
+        property string address
+        title: qsTr("Empty Trash?")
+        body: qsTr("Everything in the Trash of %1 will be deleted, on the server too. This cannot be undone.").arg(address)
+        confirmText: qsTr("Delete forever")
+        danger: true
+        onAccepted: {
+            compose.showToast({ message: qsTr("Emptying Trash"), icon: "trash" })
+            MailService.emptyTrash(account)
+        }
+    }
     function searchSender(address) {
         if (!address) return
         list.search.text = ""
@@ -631,6 +656,11 @@ AppFrame {
         target: MailService
         function onNotice(text) { compose.notify(text) }
         function onAccountsJsonChanged() { reader.refreshAccounts() }
+        function onMarkedAllRead(threads) {
+            if (threads === 0) compose.showToast({ message: qsTr("No unread threads"), icon: "check" })
+            else compose.showToast({ message: qsTr("Marked %1 as read").arg(root.threadCount(threads)), icon: "mark-read", action: qsTr("Undo"), kbd: Keymap.hint("app.undo"), undo: true },
+                                   () => MailService.undoMarkAllRead())
+        }
         function onActionCompleted(text) { compose.showToast({message: text, icon: "check"}) }
     }
     Connections {
@@ -1742,6 +1772,9 @@ AppFrame {
                 selectedKey: root.mailbox
                 selectedFolder: root.folder
                 unified: root.sidebarTotal
+                unifiedUnread: root.unreadTotal
+                onMarkReadClicked: (account, key, folderName) => root.markAllRead(account, key, folderName)
+                onEmptyTrashClicked: account => root.askEmptyTrash(account)
                 countUnread: root.countUnread
                 outbox: root.sidebarOutbox
                 // The header gives up its space as the account name flies to the list.
@@ -1915,6 +1948,9 @@ AppFrame {
                 selectedKey: root.mailbox
                 selectedFolder: root.folder
                 unified: root.sidebarTotal
+                unifiedUnread: root.unreadTotal
+                onMarkReadClicked: (account, key, folderName) => root.markAllRead(account, key, folderName)
+                onEmptyTrashClicked: account => root.askEmptyTrash(account)
                 countUnread: root.countUnread
                 outbox: root.sidebarOutbox
                 onComposeClicked: { overlay.finishChoice(); root.compose.newMessage("sidebar") }

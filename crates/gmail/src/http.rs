@@ -172,6 +172,15 @@ impl Api {
             .map(drop)
     }
 
+    /// `POST users/me/<path>` with a JSON body; the answer is not read.
+    pub async fn post_only(&self, path: &[&str], body: &impl Serialize) -> Result<()> {
+        let req = self.request(Method::POST, path).json(body);
+        let cost = Cost::new(quota::cost(&Method::POST, path, &[]), Lane::Now);
+        self.send(req, cost, RequestKind::Normal, false, None)
+            .await
+            .map(drop)
+    }
+
     pub async fn put_draft<T: DeserializeOwned>(
         &self,
         id: &str,

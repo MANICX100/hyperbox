@@ -463,6 +463,7 @@ pub(super) mod tests {
                 backends: parts.backends,
                 calendar_epoch: Default::default(),
                 trashed: Default::default(),
+                marked_read: Default::default(),
                 now: None,
             };
             Self {
