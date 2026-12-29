@@ -103,3 +103,8 @@ void hyperbox_app_register_with_appkit()
     [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
     [NSApp finishLaunching];
 }
+
+void hyperbox_app_show_emoji_panel()
+{
+    [NSApp orderFrontCharacterPalette:nil];
+}

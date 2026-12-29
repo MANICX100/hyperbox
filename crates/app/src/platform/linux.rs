@@ -8,6 +8,7 @@ use crate::tray::TrayBackend;
 
 pub mod appimage;
 pub mod dev_launcher;
+mod emoji;
 pub mod tray;
 // The bridge file sits in `src/`: the cxx-qt build wants every bridge file in one folder.
 #[path = "../linux_ffi.rs"]
@@ -115,6 +116,10 @@ impl Platform for Linux {
         if self.title_bar() == super::TitleBar::AppFrame {
             ffi::hyperbox_app_window_chrome_follow(engine);
         }
+    }
+
+    fn run_emoji_app(&self) -> bool {
+        emoji::run()
     }
 
     fn title_bar_changed(&self) {

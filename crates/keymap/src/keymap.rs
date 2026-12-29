@@ -741,7 +741,7 @@ mod tests {
                         && def.scopes.iter().all(|s| s.types_text());
                     assert!(!typed, "{os:?} {} {text}: the text would take it", def.id);
                     assert!(
-                        !os.takes(&keys),
+                        !os.takes(&keys) || def.id == "app.emoji",
                         "{os:?} {} {text}: the system takes it",
                         def.id
                     );

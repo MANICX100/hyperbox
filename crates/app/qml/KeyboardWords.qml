@@ -42,6 +42,7 @@ QtObject {
         { action: "app.forward", label: qsTr("Forward") },
         { action: "app.focusNext", label: qsTr("Move the focus to the next pane"), note: qsTr("Sidebar, list, reader, then a toast.") },
         { action: "app.focusPrevious", label: qsTr("Move the focus to the previous pane") },
+        { action: "app.emoji", label: qsTr("Emoji"), note: qsTr("While a text field has the focus. The panel of your system opens where there is one.") },
         { action: "app.undo", label: qsTr("Undo"), note: qsTr("Undoes the last change while its toast shows. It works in mail, in the calendar and in a message you write, when the focus is not in a text field.") },
         { action: "app.newMessage", label: qsTr("New message"), note: qsTr("In the menu bar."), verb: qsTr("opens a new message") },
         { action: "app.minimize", label: qsTr("Minimize"), note: qsTr("In the menu bar."), verb: qsTr("minimizes the window") },
@@ -153,7 +154,7 @@ QtObject {
     readonly property var groups: [
         { name: qsTr("App"), word: qsTr("app"), sub: qsTr("In every page, unless a row says where."),
           actions: ["app.quit", "app.settings", "app.commandPalette", "app.goMail", "app.goCalendar", "app.back", "app.forward",
-                    "app.focusNext", "app.focusPrevious", "app.undo", "app.newMessage", "app.minimize"] },
+                    "app.focusNext", "app.focusPrevious", "app.undo", "app.emoji", "app.newMessage", "app.minimize"] },
         { name: qsTr("Mail and calendar"), word: qsTr("mail and calendar"), sub: qsTr("In both the mail and the calendar page."),
           actions: ["workspace.next", "workspace.previous", "workspace.search", "workspace.toggleSidebar", "workspace.shortcuts",
                     "view.zoomIn", "view.zoomOut", "view.zoomReset", "workspace.account1", "workspace.account2", "workspace.account3",
