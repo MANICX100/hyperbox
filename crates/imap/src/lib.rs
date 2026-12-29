@@ -713,6 +713,15 @@ impl MailSource for ImapSource {
         Box::pin(self.apply_action(action))
     }
 
+    fn empty_trash<'a>(&'a self, keep: &'a [String]) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async move {
+            let mut slot = self.connection.lock().await;
+            let mut session = self.connection(&mut slot).await?;
+            let result = actions::empty_trash(&mut session, keep).await;
+            Self::settle(&mut slot, session, result)
+        })
+    }
+
     fn mirror_draft<'a>(
         &'a self,
         draft: &'a hyperbox_core::contract::source::DraftMirror,

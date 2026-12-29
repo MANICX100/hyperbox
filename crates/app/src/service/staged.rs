@@ -807,6 +807,10 @@ impl MailSource for Staged {
         self.demo.apply(action)
     }
 
+    fn empty_trash<'a>(&'a self, keep: &'a [String]) -> BoxFuture<'a, Result<()>> {
+        self.demo.empty_trash(keep)
+    }
+
     fn mirror_draft<'a>(
         &'a self,
         draft: &'a hyperbox_core::contract::source::DraftMirror,

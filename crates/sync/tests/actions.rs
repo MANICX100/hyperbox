@@ -1212,3 +1212,75 @@ async fn every_dropped_action_is_reported() {
     run_for(20).await;
     assert!(action_failed(&t.events()), "held, then not found");
 }
+
+/// Messages 1 in the Inbox, and 2 and 3 in the Trash.
+async fn with_trash() -> Setup {
+    let fake = Fake::new(imap_folders());
+    let trashed = |n| new(n, &["Trash"], Flags::default(), None);
+    fake.page(vec![inbox(1), trashed(2), trashed(3)], "c1", false);
+    let t = setup(imap_account(), fake).await;
+    t.start();
+    run_for(1).await;
+    t
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_emptied_trash_goes_on_the_server_and_here() {
+    let t = with_trash().await;
+    t.engine.empty_trash(t.account).await.unwrap();
+    let account = t.account;
+    let left = t.engine.read(move |s| s.remote_ids(account)).await.unwrap();
+    assert_eq!(left, ["m1"]);
+    assert!(t.fake.script().server.keys().eq(["m1"]));
+}
+
+/// The worst case: the person restored a message while the server did not answer.
+#[tokio::test(start_paused = true)]
+async fn an_emptied_trash_keeps_a_message_restored_before_the_server_knew() {
+    let t = with_trash().await;
+    let (thread, _) = t.find(2).await;
+    let inbox_id = t.folder_id("INBOX").await;
+    let trash_id = t.folder_id("Trash").await;
+    t.fake.script().down = Some(OFFLINE);
+    t.engine
+        .move_to(thread, vec![inbox_id], vec![trash_id])
+        .await
+        .unwrap();
+    run_for(1).await;
+
+    // Offline: nothing goes, and nothing goes later either.
+    let result = t.engine.empty_trash(t.account).await;
+    assert!(matches!(result, Err(Error::Offline(_))), "{result:?}");
+    assert_eq!(t.find(3).await.1.folders, [t.folder_id("Trash").await]);
+
+    // The server answers, and refuses the move for a while: the restored one is still there.
+    {
+        let mut script = t.fake.script();
+        script.down = None;
+        script.apply_delay = Some(Duration::from_secs(600));
+    }
+    t.engine.empty_trash(t.account).await.unwrap();
+    assert!(t.fake.script().server.keys().eq(["m1", "m2"]));
+    assert_eq!(t.find(2).await.1.folders, [inbox_id]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn many_flags_change_at_once_and_a_gone_message_is_left_out() {
+    let t = with_trash().await;
+    let (_, one) = t.find(1).await;
+    let (_, two) = t.find(2).await;
+    let read = FlagChanges {
+        seen: Some(true),
+        ..FlagChanges::default()
+    };
+    let changes = [
+        one.id,
+        hyperbox_core::contract::model::MessageId(9999),
+        two.id,
+    ]
+    .map(|id| (id, read));
+    t.engine.set_many_flags(changes.to_vec()).await.unwrap();
+    assert!(t.find(1).await.1.flags.seen && t.find(2).await.1.flags.seen);
+    run_for(1).await;
+    assert_eq!(t.fake.script().applied.len(), 2);
+}

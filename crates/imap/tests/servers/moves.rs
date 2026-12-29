@@ -279,3 +279,51 @@ async fn a_refused_select_of_an_unlisted_mailbox_means_the_message_moved() {
     };
     assert_eq!(world.source().apply(&gone).await.unwrap(), Applied::Unknown);
 }
+
+/// The mail of `path`, by subject.
+fn left(world: &World, path: &str) -> usize {
+    world.imap.lock().uids(path).len()
+}
+
+#[tokio::test]
+async fn an_emptied_trash_keeps_the_restored_message_and_every_other_mailbox() {
+    let world = World::new(QRESYNC).await;
+    let restored = {
+        let mut s = world.imap.lock();
+        s.append("INBOX", &message("1@example.com", "one"), DAY1, &[]);
+        s.append("Trash", &message("2@example.com", "two"), DAY1, &[]);
+        let restored = s.append("Trash", &message("3@example.com", "three"), DAY1, &[]);
+        s.append("Trash", &message("4@example.com", "four"), DAY1, &[]);
+        restored
+    };
+    let source = world.source();
+    let keep = [format!("Trash/104:{restored}"), "INBOX/101:2".into()];
+    source.empty_trash(&keep).await.unwrap();
+    assert_eq!(world.imap.lock().uids("Trash"), [restored]);
+    assert_eq!(left(&world, "INBOX"), 1);
+    assert!(world.imap.lock().logged("EXPUNGE").is_empty());
+    // Again, with nothing to keep, and then with nothing there.
+    source.empty_trash(&[]).await.unwrap();
+    source.empty_trash(&[]).await.unwrap();
+    assert_eq!(left(&world, "Trash"), 0);
+}
+
+#[tokio::test]
+async fn a_trash_that_cannot_be_emptied_safely_is_rejected_before_any_change() {
+    // Without UIDPLUS only a plain EXPUNGE could delete.
+    let world = World::new(&["MOVE"]).await;
+    let mail = message("1@example.com", "one");
+    let uid = world.imap.lock().append("Trash", &mail, DAY1, &[]);
+    let result = world.source().empty_trash(&[]).await;
+    assert!(matches!(result, Err(Error::Rejected(_))), "{result:?}");
+    assert_eq!(world.imap.lock().uids("Trash"), [uid]);
+    assert!(world.imap.lock().logged("UID STORE").is_empty());
+
+    // A changed UIDVALIDITY: the restored message is not known by its old UID.
+    let world = World::new(QRESYNC).await;
+    let uid = world.imap.lock().append("Trash", &mail, DAY1, &[]);
+    let keep = [format!("Trash/9:{uid}")];
+    let result = world.source().empty_trash(&keep).await;
+    assert!(matches!(result, Err(Error::Rejected(_))), "{result:?}");
+    assert_eq!(world.imap.lock().uids("Trash"), [uid]);
+}

@@ -61,6 +61,13 @@ Item {
             const select = []
             if (shell.canSelectAll) select.push({id: "selectAll", label: qsTr("Select all"), icon: "check-square", kbd: Keymap.hint("mail.selectAll"), run: () => shell.selectAll()})
             if (shell.canSelectUnread) select.push({id: "selectUnread", label: qsTr("Select unread"), icon: "check-square", run: () => shell.selectUnread()})
+            // The actions of the mailbox's sidebar row, for the keyboard.
+            const row = shell.nav.accounts.find(a => a.id === shell.scope)?.rows.find(r => shell.folder !== "" ? r.folder === shell.folder : r.key === shell.mailbox)
+            const unread = shell.scope < 0 ? shell.unreadTotal : row?.count ?? 0
+            if (shell.mailSidebar.canMarkRead(shell.mailbox, shell.folder, unread))
+                select.push({id: "markAllRead", label: qsTr("Mark all as read"), icon: "mark-read", run: () => shell.markAllRead(shell.scope, shell.mailbox, shell.folder)})
+            if (shell.scope >= 0 && shell.mailbox === "trash" && shell.folder === "")
+                select.push({id: "emptyTrash", label: qsTr("Empty Trash"), icon: "trash", run: () => shell.askEmptyTrash(shell.scope)})
             const actions = [{id: "search", label: qsTr("Search"), icon: "search", kbd: Keymap.hint("workspace.search"), run: () => shell.listPane.search.input.forceActiveFocus()}]
                 .concat(select)
                 .concat(shell.folderGroupItems())

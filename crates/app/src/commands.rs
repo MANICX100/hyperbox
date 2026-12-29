@@ -3,6 +3,7 @@
 //! it waits in the queue). Each returns the steps that undo exactly what it changed.
 
 use hyperbox_core::contract::model::{FlagChanges, FolderId, FolderRole, MessageId, ThreadId};
+use hyperbox_core::contract::query::{Query, State, Term};
 use hyperbox_core::contract::{Error, Result};
 use hyperbox_sync::Engine;
 use serde::{Deserialize, Serialize};
@@ -82,6 +83,40 @@ pub async fn set_unread(engine: &Engine, thread: ThreadId, unread: bool) -> Resu
         engine.set_flags(MessageId(*id), changes).await?;
     }
     Ok(flags_undo(before))
+}
+
+/// Marks every unread Thread that `query` lists as read, as [`set_unread`] does for one. Gives the
+/// number of Threads and the undo.
+pub async fn mark_all_read(engine: &Engine, query: Query) -> Result<(usize, Vec<Undo>)> {
+    let query = query.and(Term::Is(State::Unread));
+    let threads = engine.read(move |store| store.search_ids(&query)).await?;
+    let mut before = Vec::new();
+    // Each read holds the store for a short time only.
+    for ids in threads.chunks(50) {
+        let ids = ids.to_vec();
+        let unread = engine
+            .read(move |store| {
+                let mut unread = Vec::new();
+                for id in ids {
+                    let messages = store.thread(id)?.into_iter().map(|(m, _)| m);
+                    unread.extend(
+                        messages
+                            .filter(|m| !m.flags.seen)
+                            .map(|m| (m.id.0, false, m.flags.starred)),
+                    );
+                }
+                Ok(unread)
+            })
+            .await?;
+        before.extend(unread);
+    }
+    let read = FlagChanges {
+        seen: Some(true),
+        ..FlagChanges::default()
+    };
+    let changes = before.iter().map(|(id, _, _)| (MessageId(*id), read));
+    engine.set_many_flags(changes.collect()).await?;
+    Ok((threads.len(), flags_undo(before)))
 }
 
 fn flags_undo(before: Vec<(i64, bool, bool)>) -> Vec<Undo> {
@@ -166,14 +201,15 @@ pub async fn undo(engine: &Engine, steps: Vec<Undo>) -> Result<()> {
     for step in steps.into_iter().rev() {
         match step {
             Undo::Flags { messages } => {
-                for (id, seen, starred) in messages {
+                let changes = messages.into_iter().map(|(id, seen, starred)| {
                     let changes = FlagChanges {
                         seen: Some(seen),
                         starred: Some(starred),
                         ..FlagChanges::default()
                     };
-                    engine.set_flags(MessageId(id), changes).await?;
-                }
+                    (MessageId(id), changes)
+                });
+                engine.set_many_flags(changes.collect()).await?;
             }
             Undo::Archive { thread } => engine.archive(ThreadId(thread)).await?,
             Undo::Unarchive { thread } => engine.unarchive(ThreadId(thread)).await?,

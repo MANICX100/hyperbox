@@ -63,9 +63,10 @@ pub use search::CachedMatches;
 mod sending;
 mod sent_bodies;
 mod syncing;
+mod trash;
 mod watching;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -1030,6 +1031,73 @@ impl Engine {
             .await
     }
 
+    /// [`Engine::set_flags`] for many Messages. The lists reload once, at the end; a Message that
+    /// is gone is left out.
+    pub async fn set_many_flags(&self, messages: Vec<(MessageId, FlagChanges)>) -> Result<()> {
+        let mut accounts = HashSet::new();
+        let mut result = Ok(());
+        for batch in messages.chunks(AT_ONCE) {
+            let batch = batch.to_vec();
+            let work = move |s: &mut db::State| {
+                let mut accounts = HashSet::new();
+                for (id, changes) in batch {
+                    match local::set_flags(s, id, changes) {
+                        Ok(changed) => drop(accounts.insert(changed.account)),
+                        Err(Error::NotFound(_)) => {}
+                        Err(e) => return Ok((accounts, Err(e))),
+                    }
+                }
+                Ok((accounts, Ok(())))
+            };
+            match self.inner.db.call(work).await {
+                Ok((changed, done)) => {
+                    accounts.extend(changed);
+                    result = done;
+                }
+                Err(e) => result = Err(e),
+            }
+            if result.is_err() {
+                break;
+            }
+        }
+        for account in accounts {
+            self.changed(account);
+        }
+        result
+    }
+
+    /// Deletes for good what the Account has in the Trash, on the server first and then here. It
+    /// works only online and never waits in the queue: after an error, what the server did not
+    /// delete stays, and nothing deletes it later. Mail that the person took out of the Trash
+    /// here stays, also when the server does not know it yet.
+    pub async fn empty_trash(&self, account: AccountId) -> Result<()> {
+        let source = self
+            .loops()
+            .running
+            .get(&account)
+            .map(|r| Arc::clone(&r.worker.source))
+            .ok_or_else(|| Error::Invalid("The account does not sync.".into()))?;
+        let plan = self.inner.db.call(move |s| trash::plan(s, account)).await?;
+        let result = source.empty_trash(&plan.keep).await;
+        if result.is_ok() {
+            let plan = Arc::new(plan);
+            for start in (0..plan.gone.len()).step_by(AT_ONCE) {
+                let plan = Arc::clone(&plan);
+                self.inner
+                    .db
+                    .call(move |s| {
+                        let end = plan.gone.len().min(start + AT_ONCE);
+                        trash::settle(s, account, &plan, &plan.gone[start..end])
+                    })
+                    .await?;
+            }
+            self.changed(account);
+        }
+        // The sync shows what the server deleted before an error, and mail that only it had.
+        self.wake(account);
+        result
+    }
+
     /// Takes the Thread out of the Inbox. `Error::Rejected` for an IMAP Account without an
     /// Archive folder, before any change.
     /// A "No reply yet" reminder of the Thread ends with it.
@@ -1625,6 +1693,9 @@ impl Engine {
             .unwrap_or_else(PoisonError::into_inner)
     }
 }
+
+/// Messages that one call of the database thread changes, so a reader does not wait for thousands.
+const AT_ONCE: usize = 50;
 
 fn millis(duration: Duration) -> i64 {
     i64::try_from(duration.as_millis()).unwrap_or(i64::MAX)

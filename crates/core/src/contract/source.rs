@@ -441,6 +441,21 @@ pub trait MailSource: Send + Sync {
     /// Message-ID header, until a sync finds it again.
     fn apply<'a>(&'a self, action: &'a Action) -> BoxFuture<'a, Result<Applied>>;
 
+    /// Deletes for good everything that is in the Trash on the server now, also mail that the
+    /// store does not have (contract v21). `keep` names the Messages that the person took out
+    /// of the Trash here and the server still has there: they stay. A Message that is also in
+    /// another Folder only leaves the Trash. It is not an [`Action`]: it never waits in the
+    /// queue, so it never deletes mail later than the person asked. A call that was cut off
+    /// deleted a part, and the next call deletes the rest. `Error::Rejected`, before any
+    /// change, when the server cannot delete only the mail of the Trash.
+    fn empty_trash<'a>(&'a self, _keep: &'a [String]) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async {
+            Err(super::Error::Rejected(
+                "Hyperbox cannot empty the Trash of this account.".into(),
+            ))
+        })
+    }
+
     /// Stores `raw` in the Folder `folder` (a `RemoteFolder::remote_id`) with `flags`: the Sent
     /// copy of a Message sent over SMTP. Gmail keeps its own Sent copy and uses this only for
     /// other Folders.

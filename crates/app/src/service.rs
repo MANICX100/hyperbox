@@ -115,6 +115,8 @@ pub struct Service {
     pub engine: Engine,
     /// The person's changes on their way to the store.
     changes: Arc<changes::Changes>,
+    /// The undo of the last Mark all as read.
+    pub marked_read: Mutex<Vec<crate::commands::Undo>>,
     /// The app's read connections (real mode); `None` in the demo, whose store is in memory.
     reads: Option<Arc<Reads>>,
     accounts: tokio::sync::watch::Sender<HashMap<AccountId, Account>>,
@@ -302,6 +304,7 @@ impl Service {
             runtime,
             engine: parts.engine,
             changes: Default::default(),
+            marked_read: Default::default(),
             reads: parts.reads,
             accounts: tokio::sync::watch::Sender::new(parts.accounts),
             account_changes: Default::default(),
@@ -1590,6 +1593,7 @@ pub(crate) mod tests {
             runtime,
             engine: parts.engine,
             changes: Default::default(),
+            marked_read: Default::default(),
             reads: parts.reads,
             accounts: tokio::sync::watch::Sender::new(parts.accounts),
             account_changes: Default::default(),

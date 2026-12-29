@@ -426,6 +426,22 @@ pub(crate) async fn total(api: &Api, days: Option<u32>) -> Result<Option<u64>> {
     Ok(answer.get("total").and_then(Value::as_u64))
 }
 
+/// The id of every Email in `mailbox`.
+pub(crate) async fn members(api: &Api, mailbox: &str) -> Result<Vec<String>> {
+    let account = api.session().await?.account.clone();
+    let mut ids: Vec<String> = Vec::new();
+    loop {
+        let filter = Some(json!({ "inMailbox": mailbox }));
+        let (page, last) =
+            query(api, &account, filter, ids.last().map(String::as_str), PAGE).await?;
+        let empty = page.is_empty();
+        ids.extend(page);
+        if last || empty {
+            return Ok(ids);
+        }
+    }
+}
+
 /// One page of `Email/query`, newest first, after `anchor`: the ids, and whether it was the
 /// last page.
 async fn query(

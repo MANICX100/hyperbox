@@ -1702,3 +1702,33 @@ async fn draft_retry_finds_a_signed_unindexed_create_after_the_ack_was_lost() {
         Some("message1")
     );
 }
+
+#[tokio::test]
+async fn an_emptied_trash_deletes_every_listed_id_but_the_restored_one() {
+    let (server, gmail) = fake_gmail().await;
+    get("messages")
+        .and(query_param("labelIds", "TRASH"))
+        .and(query_param("pageToken", "page-2"))
+        .respond_with(ok(json!({ "messages": [{ "id": "m3" }] })))
+        .with_priority(1)
+        .expect(1)
+        .mount(&server)
+        .await;
+    get("messages")
+        .and(query_param("labelIds", "TRASH"))
+        .and(query_param("includeSpamTrash", "true"))
+        .respond_with(ok(json!({
+            "messages": [{ "id": "m1" }, { "id": "m2" }],
+            "nextPageToken": "page-2",
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    post("messages/batchDelete")
+        .and(body_json(json!({ "ids": ["m1", "m3"] })))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&server)
+        .await;
+    gmail.empty_trash(&["m2".into()]).await.unwrap();
+}

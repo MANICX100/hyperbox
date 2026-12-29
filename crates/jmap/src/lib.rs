@@ -247,6 +247,10 @@ impl MailSource for Jmap {
         Box::pin(actions::apply(&self.api, action))
     }
 
+    fn empty_trash<'a>(&'a self, keep: &'a [String]) -> BoxFuture<'a, Result<()>> {
+        Box::pin(actions::empty_trash(&self.api, keep))
+    }
+
     fn append<'a>(
         &'a self,
         folder: &'a str,

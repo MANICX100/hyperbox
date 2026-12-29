@@ -249,6 +249,14 @@ All-day events can be created. `NewEvent` takes `when: When` in place of `start_
 - Sources do not change: every `put` (Google, Graph, CalDAV through `hyperbox-ical`) already writes an all-day event, as edits of all-day events use it. `sync::calendar::object::created` takes the value as it is.
 - The app: the quick create popover has an "All day" box at the end of the date row (artboard EventCreate). When it is on, the times go, and the save sends the day (`CalendarWeekModel.createAllDayEvent`). An all-day series repeats by date; a series shows its occurrences until the provider expands it, as a timed one does.
 
+## Contract v21 (2026-12-29, proposed with Empty Trash)
+`MailSource::empty_trash(keep)` deletes for good what the Trash has on the server. It is a call of its own, not an `Action`.
+- **It never waits in the queue.** A deletion that nobody can undo runs only while the person waits for it. Offline it fails and changes nothing; cut off half-way, the rest stays until the person asks again. A queued one could delete mail hours later that the person had taken out of the Trash meanwhile.
+- **It empties the server's Trash, not the list.** The store can have less than the server (the sync window), so the source lists the Trash itself.
+- **`keep`**: the Messages with a change on its way that are not in the Trash here. A Message restored offline is still in the server's Trash, and it stays. While a moved Message has no known id (a hold), the engine refuses: it could not name that Message.
+- **Server first, then the store.** The engine deletes its own rows only after the server's success, and then syncs. After an error it only syncs.
+- Sources: IMAP lists the UIDs of the Trash, then `\Deleted` and `UID EXPUNGE` of those (without UIDPLUS it is `Rejected` before any change; a plain `EXPUNGE` never runs). The Gmail API lists the TRASH label and uses `messages.batchDelete`. Graph uses `permanentDelete` for each message of Deleted Items. JMAP destroys the Emails that are only in the Trash, and takes the others out of it. The default refuses.
+
 ## Optimistic edits and recovery (HB-118)
 
 - The mail store and the action queue are separate SQLite databases. Before a flag or folder edit becomes visible, the queue saves the intended local result and the server action. Once the mail store has saved that result, the queue merges the action with unsent jobs and clears the intent in one transaction. Repeating an interrupted local write is safe.

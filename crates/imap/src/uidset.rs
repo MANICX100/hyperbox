@@ -2,6 +2,25 @@
 
 use std::fmt;
 
+/// The longest set in one command, in bytes. RFC 7162 §4 asks clients to keep a command line
+/// under 8192 bytes; Mailo reads the part of a line after 16384 bytes as a new command.
+const MAX_SET: usize = 8000;
+
+/// Splits the text of a set at its commas, so that each part fits in one command.
+pub(crate) fn parts(mut set: &str) -> impl Iterator<Item = &str> {
+    std::iter::from_fn(move || {
+        if set.is_empty() {
+            return None;
+        }
+        let comma = (set.len() > MAX_SET)
+            .then(|| set.as_bytes()[..=MAX_SET].iter().rposition(|&b| b == b','))
+            .flatten();
+        let (part, rest) = comma.map_or((set, ""), |at| (&set[..at], &set[at + 1..]));
+        set = rest;
+        Some(part)
+    })
+}
+
 /// Sorted, merged, inclusive ranges of UIDs.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct UidSet(Vec<(u32, u32)>);

@@ -5,7 +5,8 @@
 //!   sync reports none (as the Gmail API): `answered` is not sent.
 //! - A Graph message is in exactly one folder. A move is `POST /me/messages/{id}/move` to the
 //!   one folder it is added to; archive is such a move (`ArchiveMode::MoveToArchive`). Trash is
-//!   a move to the well-known `deleteditems`, never a `DELETE`: nothing is deleted for good.
+//!   a move to the well-known `deleteditems`, never a `DELETE`: only `delete_trash`, which the
+//!   person confirms, deletes for good.
 //! - Every change is safe to send again after a lost answer: the same flags, or a move to the
 //!   folder the message is in already, which changes nothing. Immutable ids stay on a move, so
 //!   the id never changes (`Applied::Unchanged`); the engine then keeps the message through a
@@ -13,6 +14,8 @@
 //! - Success is the 2xx status. The answer's body (the whole message) is not read: a large
 //!   message never turns a change Graph made into an error. A trash of a message Graph has no
 //!   more (404 `ErrorItemNotFound`) has reached its goal: a success too.
+
+use std::collections::HashSet;
 
 use hyperbox_core::contract::model::FlagChanges;
 use hyperbox_core::contract::source::{Action, Applied};
@@ -25,6 +28,9 @@ use crate::error::{self, Asked, Result};
 
 /// Graph's well-known name of the Deleted Items folder; `move` takes it as a destination.
 const DELETED_ITEMS: &str = "deleteditems";
+/// Messages that one page of an emptied Trash deletes, and the most that Graph lists in a page.
+const TRASH_PAGE: usize = 100;
+const MAX_PAGE: usize = 1000;
 
 impl GraphMail {
     pub(crate) async fn apply_action(&self, action: &Action) -> Result<Applied> {
@@ -51,6 +57,38 @@ impl GraphMail {
             }
         }
         Ok(Applied::Unchanged)
+    }
+
+    /// Deletes the messages of Deleted Items for good, a page at a time: each page is read just
+    /// before its messages go, so one that the person moves out meanwhile is not in a later page.
+    /// Folders inside Deleted Items stay.
+    pub(crate) async fn delete_trash(&self, keep: &[String]) -> Result<()> {
+        let mut done: HashSet<String> = keep.iter().cloned().collect();
+        // Room for every message that stays, or a page could hold only those.
+        let top = (keep.len() + TRASH_PAGE).min(MAX_PAGE).to_string();
+        loop {
+            let mut url = self
+                .api
+                .url(&["me", "mailFolders", DELETED_ITEMS, "messages"]);
+            url.query_pairs_mut()
+                .append_pair("$select", "id")
+                .append_pair("$top", &top);
+            let body = self.api.json(&Request::get(url, Asked::Read)).await?;
+            let items = body.get("value").and_then(Value::as_array);
+            let mut found = false;
+            for item in items.ok_or_else(error::unreadable)? {
+                let id = item.get("id").and_then(Value::as_str);
+                let id = id.ok_or_else(error::unreadable)?;
+                // Graph can list a deleted message once more.
+                if done.insert(id.to_owned()) {
+                    found = true;
+                    self.remove(id).await?;
+                }
+            }
+            if !found {
+                return Ok(());
+            }
+        }
     }
 
     fn move_to(&self, remote_id: &str, folder: &str) -> Request {

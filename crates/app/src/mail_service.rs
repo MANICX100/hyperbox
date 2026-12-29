@@ -64,6 +64,25 @@ pub mod qobject {
         #[cxx_name = "setUnread"]
         fn set_unread(self: &MailService, thread: f64, unread: bool);
 
+        /// Marks every unread Thread of a mailbox as read, also the ones the list did not load:
+        /// `key` and `folder` as in the sidebar, `account` -1 for all Accounts. `markedAllRead`
+        /// follows.
+        #[qinvokable]
+        #[cxx_name = "markAllRead"]
+        fn mark_all_read(self: &MailService, account: f64, key: &QString, folder: &QString);
+        #[qsignal]
+        #[cxx_name = "markedAllRead"]
+        fn marked_all_read(self: Pin<&mut MailService>, threads: i32);
+        /// Undo of the last `markAllRead`: its Messages are unread again.
+        #[qinvokable]
+        #[cxx_name = "undoMarkAllRead"]
+        fn undo_mark_all_read(self: &MailService);
+        /// Deletes the Trash of the Account for good, on the server too. The person confirmed it.
+        /// `actionCompleted` or `notice` follows.
+        #[qinvokable]
+        #[cxx_name = "emptyTrash"]
+        fn empty_trash(self: &MailService, account: f64);
+
         /// Reads the target without opening it or changing its read state.
         #[qinvokable]
         #[cxx_name = "requestThreadMenu"]
@@ -364,6 +383,7 @@ use serde_json::Value;
 use tokio::sync::broadcast::error::RecvError;
 
 use crate::commands;
+use crate::mailbox::{self, Mailbox};
 use crate::menu_actions;
 use crate::service::{Service, SyncWindow, service};
 use account_state::{Since, accounts_text, state_texts};
@@ -483,6 +503,13 @@ impl cxx_qt::Initialize for qobject::MailService {
     }
 }
 
+fn marked_read() -> std::sync::MutexGuard<'static, Vec<commands::Undo>> {
+    let steps = &service().marked_read;
+    steps
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 impl qobject::MailService {
     fn set_offline(mut self: Pin<&mut Self>, json: String) {
         let json = QString::from(json.as_str());
@@ -557,6 +584,68 @@ impl qobject::MailService {
     fn set_unread(&self, thread: f64, unread: bool) {
         self.run(thread, move |s, id| async move {
             commands::set_unread(&s.engine, id, unread).await.map(drop)
+        });
+    }
+
+    fn mark_all_read(&self, account: f64, key: &QString, folder: &QString) {
+        let Some(mailbox) = Mailbox::parse(&key.to_string(), &folder.to_string()) else {
+            return;
+        };
+        let account = (account >= 0.0).then_some(AccountId(account as i64));
+        let qt = self.qt_thread();
+        let s = service();
+        s.spawn_change(async move {
+            let accounts = s.accounts();
+            let work = async {
+                let query = match account {
+                    None => mailbox::unified_query(&mailbox, &accounts),
+                    Some(id) => {
+                        let folders = s.read(move |store| store.folders(id)).await?;
+                        let archive = accounts
+                            .iter()
+                            .find(|a| a.id == id)
+                            .and_then(|a| mailbox::archive_folder(a, &folders));
+                        mailbox::query(&mailbox, account, archive)
+                    }
+                };
+                commands::mark_all_read(&s.engine, query).await
+            };
+            let result = work.await;
+            let _ = qt.queue(move |service| match result {
+                Ok((threads, undo)) => {
+                    *marked_read() = undo;
+                    service.marked_all_read(i32::try_from(threads).unwrap_or(i32::MAX));
+                }
+                Err(e) => service.notice(QString::from(e.to_string().as_str())),
+            });
+        });
+    }
+
+    fn undo_mark_all_read(&self) {
+        let steps = std::mem::take(&mut *marked_read());
+        let qt = self.qt_thread();
+        let s = service();
+        s.spawn_change(async move {
+            if let Err(e) = commands::undo(&s.engine, steps).await {
+                let text = e.to_string();
+                let _ = qt.queue(move |service| service.notice(QString::from(text.as_str())));
+            }
+        });
+    }
+
+    fn empty_trash(&self, account: f64) {
+        let id = AccountId(account as i64);
+        let qt = self.qt_thread();
+        let s = service();
+        s.spawn(async move {
+            let result = s.engine.empty_trash(id).await;
+            let _ = qt.queue(move |service| match result {
+                Ok(()) => service.action_completed(QString::from("Emptied Trash")),
+                Err(e) => {
+                    log::warn!("account {}: the Trash was not emptied: {e}", id.0);
+                    service.notice(QString::from(e.to_string().as_str()));
+                }
+            });
         });
     }
 

@@ -15,9 +15,9 @@ use hyperbox_core::contract::{Error, Result};
 use imap_proto::{BodyStructure, ContentEncoding};
 
 use crate::cursor::{parse_remote_id, remote_id_of};
-use crate::session::{Budget, Session, says_nonexistent};
+use crate::session::{Budget, Command, Session, says_nonexistent};
 use crate::sync::{Copies, copies_in};
-use crate::uidset::UidSet;
+use crate::uidset::{self, UidSet};
 use hyperbox_mime::headers;
 
 /// Does the action and says what became of the Message's `remote_id` (see [`move_message`]).
@@ -68,6 +68,50 @@ pub(crate) async fn apply(session: &mut Session, action: &Action) -> Result<Appl
             already_moved(move_message(session, remote_id, &add, &remove, Unsearchable::Skip).await)
         }
     }
+}
+
+/// Deletes the UIDs that the Trash mailbox has now, except the ones of `keep`. Only by UID EXPUNGE
+/// (UIDPLUS): a plain EXPUNGE could take a message of `keep` that another client marked. Copies in
+/// other mailboxes stay.
+pub(crate) async fn empty_trash(session: &mut Session, keep: &[String]) -> Result<()> {
+    let trash = session
+        .list()
+        .await?
+        .into_iter()
+        .find(|f| f.role == Some(FolderRole::Trash))
+        .ok_or_else(|| Error::Rejected("This account has no Trash folder.".into()))?
+        .remote_id;
+    if !session.has("UIDPLUS") {
+        return Err(Error::Rejected(
+            "This mail server cannot empty the Trash safely. Empty it on the provider's website."
+                .into(),
+        ));
+    }
+    let mailbox = session.select(&trash).await?;
+    let mut kept = HashSet::new();
+    for remote_id in keep {
+        if let Some(id) = gmail::id(remote_id).filter(|_| session.gmail()) {
+            let search = Command::search().raw(format!("X-GM-MSGID {id}"));
+            kept.extend(session.uid_search(search).await?);
+        } else if let Some((path, uidvalidity, uid)) = parse_remote_id(remote_id)
+            && path == trash
+        {
+            if uidvalidity != mailbox.uidvalidity {
+                return Err(Error::Rejected(
+                    "The Trash changed on the server. Check for new mail, then try again.".into(),
+                ));
+            }
+            kept.insert(uid);
+        }
+    }
+    let uids = session.uid_search(Command::search().raw("ALL")).await?;
+    let set: UidSet = uids.into_iter().filter(|uid| !kept.contains(uid)).collect();
+    for part in uidset::parts(&set.to_string()) {
+        if let Some(part) = UidSet::parse(part) {
+            session.delete(&part).await?;
+        }
+    }
+    Ok(())
 }
 
 /// A move or trash of a mailbox UID that is gone (its mailbox, or its UIDVALIDITY): the
