@@ -7,7 +7,13 @@
 [![Platforms](https://img.shields.io/badge/desktop-Linux%20%7C%20macOS%20%7C%20Windows-36569c)](#install)
 [![Rust and Qt](https://img.shields.io/badge/Rust%20%2B%20Qt-OpenSSL-306b50)](#build-from-source)
 
-This is [MANICX100’s fork](https://github.com/MANICX100/hyperbox) of [Hyperbox](https://github.com/daedlock/hyperbox), a desktop email client for Gmail, Microsoft accounts, IMAP and JMAP. It adds S/MIME signing and verification, offline address books and optional contact sync. Installers and automatic updates use this fork’s GitHub releases.
+This is [MANICX100’s fork](https://github.com/MANICX100/hyperbox) of [Hyperbox](https://github.com/daedlock/hyperbox), a desktop email client for Gmail, Microsoft accounts, IMAP and JMAP. It adds S/MIME signing and verification, offline address books, optional contact sync, one-click mailbox actions and an emoji panel. Installers and automatic updates use this fork’s GitHub releases.
+
+Install on Linux or macOS in one line ([Windows and other options](#install)):
+
+```sh
+curl -fsSL https://github.com/MANICX100/hyperbox/releases/latest/download/install.sh | sh
+```
 
 ## Sign your mail
 
@@ -34,6 +40,24 @@ Trust follows the OpenSSL trust store. Set `SSL_CERT_FILE` to a trusted PEM bund
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/smime-dark.png">
   <img alt="S/MIME results in the message list and on a verified message" src="docs/images/smime-light.png" width="660">
 </picture>
+
+## Tidy a mailbox
+
+- **Mark all as read** is on the sidebar row of an inbox, the Archive, Spam or a folder with unread mail. One click marks all of that mailbox’s synced mail as read. Its toast has **Undo**.
+- **Empty Trash** is on the Trash row. It asks first, then deletes the mail for good on the server and on your computer. It needs a connection. If the provider refuses, the mail stays in the Trash.
+
+Both are also in the command palette for the mailbox on screen.
+
+## Emoji
+
+Press **Super+.** in a text field, or select the emoji button when you write a message. Hyperbox opens the emoji window of your system and uses its own panel where there is none.
+
+| System | What opens |
+| --- | --- |
+| KDE Plasma, or a desktop with IBus running | The desktop’s emoji window. It copies the emoji, so paste it into your message. |
+| Other Linux desktops | The Hyperbox panel, with search, groups and your recent emoji. |
+| Windows | The Windows emoji panel. |
+| macOS | The Character Viewer. The key is **Control+.** |
 
 ## Contacts
 

@@ -35,6 +35,9 @@ Item {
     property bool waiting: false
     Connections {
         target: Emoji
+        function onPanelAsked() {
+            if (root.Window.active && !popover.visible && root.takesText(root.focused)) root.ask()
+        }
         function onBuiltInWanted() {
             if (!root.waiting) return
             root.waiting = false
@@ -49,6 +52,7 @@ Item {
         place.y = Math.max(0, Math.min(caret.y, height))
         place.height = Math.min(caret.height, height - place.y)
         if (groups.length === 0) groups = JSON.parse(Emoji.groups())
+        readRecent()
         search.text = ""
         group = recent.length ? "recent" : groups[0].name
         popover.open()
@@ -67,15 +71,17 @@ Item {
         text.cursorPosition = from + emoji.length
     }
 
-    // [[emoji, name], …], the last used first.
-    property var recent: {
-        try { return JSON.parse(saved.recent) } catch (e) { return [] }
+    // [[emoji, name], …], the last used first; read at each opening, as other windows add to it.
+    property var recent: []
+    function readRecent() {
+        try { recent = JSON.parse(saved.value("recent", "[]")) } catch (e) { recent = [] }
     }
     function remember(emoji) {
         const entry = grid.model.find(e => e[0] === emoji) ?? [emoji, ""]
-        saved.recent = JSON.stringify([entry].concat(recent.filter(e => e[0] !== emoji)).slice(0, 32))
+        recent = [entry].concat(recent.filter(e => e[0] !== emoji)).slice(0, 32)
+        saved.setValue("recent", JSON.stringify(recent))
     }
-    Settings { id: saved; location: AppInfo.settingsFile; category: "emoji"; property string recent: "[]" }
+    Settings { id: saved; location: AppInfo.settingsFile; category: "emoji" }
 
     property var groups: []
     property string group

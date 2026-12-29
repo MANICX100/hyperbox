@@ -2610,6 +2610,7 @@ Item {
         function onMoreClicked(anchor) { flow.openBookingMenu(anchor, flow.replyEditor) }
         function onFromChanged(address) { flow.chooseFrom(true, address) }
         function onAttachClicked() { flow.chooseFiles(flow.replyState) }
+        function onEmojiClicked() { Emoji.panelAsked() }
         function onFilesDropped(urls) { if (flow.replyState) flow.addFiles(flow.replyState.draftId, urls) }
         function onAttachmentOpened(i) { flow.previewFile(flow.replyState, flow.replyEditor, i) }
         function onAttachmentOpenExternal(i) { popups.fileViewer.openFile(flow.filesOf(flow.replyState)[i]) }
@@ -2651,6 +2652,7 @@ Item {
         formatBarShown: settings.sheetFormatBar
         onFormatBarShownChanged: settings.sheetFormatBar = formatBarShown
         onAttachClicked: flow.chooseFiles(flow.sheetState)
+        onEmojiClicked: Emoji.panelAsked()
         canMore: true
         onMoreClicked: anchor => flow.openBookingMenu(anchor, sheet)
         canUseEditor: textEditor.on
@@ -2900,6 +2902,7 @@ Item {
             form.formatBarShown: settings.sheetFormatBar
             form.onFormatBarShownChanged: settings.sheetFormatBar = w.form.formatBarShown
             form.onAttachClicked: flow.chooseFiles(w.state)
+            form.onEmojiClicked: Emoji.panelAsked()
             form.canMore: true
             form.onMoreClicked: anchor => flow.openBookingMenu(anchor, w.form)
             form.canUseEditor: textEditor.on

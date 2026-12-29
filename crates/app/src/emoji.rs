@@ -25,6 +25,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "openPanel"]
         fn open_panel(self: Pin<&mut Emoji>);
+        /// A composer's emoji button: the active window's panel opens for its focused text.
+        #[qsignal]
+        #[cxx_name = "panelAsked"]
+        fn panel_asked(self: Pin<&mut Emoji>);
         #[qsignal]
         #[cxx_name = "builtInWanted"]
         fn built_in_wanted(self: Pin<&mut Emoji>);

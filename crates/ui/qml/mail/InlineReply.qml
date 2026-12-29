@@ -126,6 +126,7 @@ T.Control {
     signal sendLaterChosen(date when)
     signal sendAndArchiveClicked()
     signal attachClicked()
+    signal emojiClicked()
     signal popOutClicked()
     signal discardClicked()
     // Esc: close the reply and keep the draft.
@@ -522,6 +523,21 @@ T.Control {
                         text: qsTr("Attach files")
                         kbd: Keymap.hint("compose.attach")
                         onClicked: root.attachClicked()
+                    }
+                    IconButton {
+                        objectName: "emojiButton"
+                        enabled: !root.bodyLocked
+                        size: "sm"
+                        onCard: true
+                        icon.name: "smile"
+                        text: qsTr("Emoji")
+                        kbd: Keymap.hint("app.emoji")
+                        // A click leaves the focus in the text that takes the emoji.
+                        focusPolicy: Qt.TabFocus
+                        onClicked: {
+                            body.forceActiveFocus(Qt.OtherFocusReason)
+                            root.emojiClicked()
+                        }
                     }
                     IconButton {
                         objectName: "formatToggle"
