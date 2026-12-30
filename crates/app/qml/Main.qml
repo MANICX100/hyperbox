@@ -1447,6 +1447,7 @@ Window {
             .concat(!window.settingsOpen && !window.displayingCalendar ? shell.item?.commandSources ?? [] : [])
             .concat(!window.settingsOpen && window.displayingCalendar ? calendar.item?.commandSources ?? [] : [])
     }
+    EmojiPanel { anchors.fill: parent }
     GlobalCommands {
         id: globalCommands
         host: window

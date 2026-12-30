@@ -11,3 +11,5 @@ void hyperbox_app_dock_update();
 // Registers this process with AppKit as an application with no Dock icon, before Qt exists: macOS asks
 // for notification permission, and shows notifications, only for a registered application.
 void hyperbox_app_register_with_appkit();
+// Opens the Character Viewer (Emoji & Symbols) for the focused text. Call on the GUI thread.
+void hyperbox_app_show_emoji_panel();

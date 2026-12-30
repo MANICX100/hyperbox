@@ -148,6 +148,7 @@ T.Control {
     function replaceText(start, end, text) { bodyEdit.replaceText(start, end, text) }
     function caret() { return bodyEdit.cursorPosition }
     signal attachClicked()
+    signal emojiClicked()
     signal popOutClicked()
     signal fromChanged(string address)
     signal ccClicked()
@@ -524,6 +525,21 @@ T.Control {
                 text: qsTr("Attach files")
                 kbd: Keymap.hint("compose.attach")
                 onClicked: control.attachClicked()
+            }
+            IconButton {
+                objectName: "emojiButton"
+                enabled: !control.bodyLocked
+                size: "sm"
+                onCard: true
+                icon.name: "smile"
+                text: qsTr("Emoji")
+                kbd: Keymap.hint("app.emoji")
+                // A click leaves the focus in the text that takes the emoji.
+                focusPolicy: Qt.TabFocus
+                onClicked: {
+                    if (!subjectInput.activeFocus) bodyEdit.forceActiveFocus(Qt.OtherFocusReason)
+                    control.emojiClicked()
+                }
             }
             IconButton {
                 objectName: "formatToggle"

@@ -58,6 +58,9 @@ pub const ACTIONS: &[ActionDef] = &[
     action("app.focusNext", &[App], &["F6"]),
     action("app.focusPrevious", &[App], &["Shift+F6"]),
     action("app.undo", &[Mail, Calendar, Compose], &["Z"]),
+    // Windows and most desktops with an emoji window take this key themselves: the app gets it
+    // where they do not.
+    action("app.emoji", &[App], &["Meta+."]),
     menu_bar("app.newMessage", &["Ctrl+N"]),
     menu_bar("app.minimize", &["Ctrl+M"]),
     // Mail and Calendar alike.

@@ -101,6 +101,12 @@ impl Platform for MacOS {
         ffi::hyperbox_app_window_chrome_follow(engine);
     }
 
+    /// The Character Viewer, which types into the focused text.
+    fn show_emoji_panel(&self) -> bool {
+        ffi::hyperbox_app_show_emoji_panel();
+        true
+    }
+
     fn title_bar_changed(&self) {
         ffi::hyperbox_app_window_chrome_apply();
     }

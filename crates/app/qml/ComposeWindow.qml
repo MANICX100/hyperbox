@@ -1,4 +1,5 @@
 import QtQuick
+import Hyperbox
 import Hyperbox.Ui
 
 // A composition in a window of its own ("Pop out", Ctrl Shift Enter): the ComposeForm, flat, at
@@ -51,6 +52,7 @@ Window {
         id: toast
         parent: form.toastArea
     }
+    EmojiPanel { anchors.fill: parent }
     SendPillMotion {
         id: pills
         windowMode: true

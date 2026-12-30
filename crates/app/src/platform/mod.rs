@@ -228,6 +228,18 @@ pub trait Platform: Sync {
     /// The main window's content moved under the title bar or out of it (its flags changed).
     fn title_bar_changed(&self) {}
 
+    /// Opens the system's emoji panel for the focused text; false: the system has none that an
+    /// app can open. On the GUI thread, so it must not block.
+    fn show_emoji_panel(&self) -> bool {
+        false
+    }
+
+    /// Runs the desktop's emoji app until it closes; false: there is none, or it did not start.
+    /// Never on the GUI thread.
+    fn run_emoji_app(&self) -> bool {
+        false
+    }
+
     /// The menu word for a new message. macOS menus say "New Message", as Mail's File menu does.
     fn compose_word(&self) -> &'static str {
         "Compose"

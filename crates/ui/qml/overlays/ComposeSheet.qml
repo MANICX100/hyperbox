@@ -89,6 +89,7 @@ T.Popup {
     signal discardClicked()
     signal moreClicked(Item anchor)
     signal attachClicked()
+    signal emojiClicked()
     signal popOutClicked()
     signal fromChanged(string address)
     signal ccClicked()
@@ -100,7 +101,7 @@ T.Popup {
     signal editorRequested()
     signal noticeActionClicked()
     Component.onCompleted: {
-        for (const name of ["modeChosen", "snippetChosen", "filesDropped", "imagesDropped", "quoteOpened", "attachmentOpened", "attachmentOpenExternal", "sendClicked", "sendLaterChosen", "sendAndArchiveClicked", "discardClicked", "moreClicked", "attachClicked", "popOutClicked", "fromChanged", "ccClicked", "bccClicked", "recipientRemoved", "recipientEntered", "suggestionAccepted", "attachmentRemoved", "editorRequested", "noticeActionClicked"])
+        for (const name of ["modeChosen", "snippetChosen", "filesDropped", "imagesDropped", "quoteOpened", "attachmentOpened", "attachmentOpenExternal", "sendClicked", "sendLaterChosen", "sendAndArchiveClicked", "discardClicked", "moreClicked", "attachClicked", "emojiClicked", "popOutClicked", "fromChanged", "ccClicked", "bccClicked", "recipientRemoved", "recipientEntered", "suggestionAccepted", "attachmentRemoved", "editorRequested", "noticeActionClicked"])
             form[name].connect(control[name])
     }
 

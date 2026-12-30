@@ -204,7 +204,10 @@ mod tests {
                                 || !def.scopes.iter().all(|s| s.types_text()),
                             "{name}: the text would take it"
                         );
-                        assert!(!os.takes(&keys), "{name}: the system takes it");
+                        assert!(
+                            !os.takes(&keys) || def.id == "app.emoji",
+                            "{name}: the system takes it"
+                        );
                     }
                 }
             }

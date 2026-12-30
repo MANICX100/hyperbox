@@ -7,6 +7,7 @@ use std::path::Path;
 use super::Platform;
 use crate::tray::TrayBackend;
 
+mod emoji;
 pub mod tray;
 // The bridge file sits in `src/`: the cxx-qt build wants every bridge file in one folder.
 #[path = "../windows_ffi.rs"]
@@ -140,6 +141,10 @@ impl Platform for Windows {
     ) {
         ffi::hyperbox_app_taskbar_follow(engine.as_mut());
         ffi::hyperbox_app_window_chrome_follow(engine);
+    }
+
+    fn show_emoji_panel(&self) -> bool {
+        emoji::show()
     }
 
     fn title_bar_changed(&self) {
